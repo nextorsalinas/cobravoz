@@ -1,0 +1,1 @@
+"""CobraVoz application package."""

@@ -1,0 +1,52 @@
+
+2. Requisitos Técnicos del Proyecto
+
+• Integración real con el API de pey. El proyecto (software, hardware, comercio electrónico, juego, etc.) debe integrar de forma funcional el API de pey para cobrar con CoDi. Como mínimo, debe generar un Mensaje de Cobro CoDi (código QR, notificación push o enlace de pago) y reaccionar a su resultado (por ejemplo, mediante webhooks).
+• Ambiente productivo. Los proyectos deben funcionar en el ambiente productivo de pey, no como simples simulaciones o maquetas.
+• Originalidad y trabajo reciente. La integración con CoDi y la parte sustancial del desarrollo deben realizarse durante el periodo del hackatón. Puedes usar herramientas de inteligencia artificial libremente y reutilizar código o productos previos siempre que los declares explícitamente en la entrega.
+• Temática y nombre. El tema es libre (siempre que sea lícito y cumpla con las políticas de uso aceptable). El nombre del proyecto no puede incluir "pey" ni "CoDi" de manera que sugiera que es un producto oficial de pey o del Banco de México.
+• Requisitos extra para Bounties (opcional). Si buscas competir por los retos especiales (como los bounties de Shopify o WordPress detallados en la sección de Premios de pey.build), tu arquitectura debe usar obligatoriamente AWS CDK para despliegue, AWS Lambda + API Gateway escritos en Python para las APIs, y DynamoDB si guardas datos.
+
+3. Elementos Obligatorios para la Entrega
+
+Para que tu proyecto sea evaluado por el jurado, debes subir al portal:
+• Descripción del proyecto. Explicación del problema, solución y cómo usa el API de pey (máximo 500 palabras).
+• Demo pública. Un enlace funcional accesible sin invitación (con credenciales de prueba si requiere inicio de sesión). Si es un proyecto físico o de hardware, se sustituye por un video demostrando su operación.
+• Video de demostración. Un video de máximo 3 minutos (público o accesible por enlace) que muestre el flujo completo de un cobro CoDi real desde que se genera hasta que el proyecto reacciona al pago.
+• Instrucciones de prueba. Guía para que el jurado pueda probar el proyecto (máximo 1,000 palabras).
+• Declaración de componentes. Lista de código previo o librerías de terceros utilizadas (o mención expresa de que no se usaron).
+
+
+
+
+Te comparto el plan de implementación de CobraVoz, mi proyecto para el Hackatón México 2026 de Pey (pagos digitales con CoDi). La entrega cierra el 15 de diciembre y los ganadores se anuncian el 19 de diciembre.
+
+**La idea**
+CobraVoz: cobros presenciales por voz con CoDi para estéticas y negocios chicos de mostrador. La dueña dicta 'cobra $250 a Ana por tinte' usando Gemini Live y el sistema genera el QR de CoDi con la API de Pey, lo muestra en grande al instante en la pantalla del mostrador, la clienta lo escanea directo desde su app de banco y Pey confirma el pago con un webhook al instante. El cobro queda marcado como pagado en vivo, Gemini Live lo anuncia por voz y la dueña ve el total del día y lo pendiente. Sin terminal, sin WhatsApp de por medio y sin comisiones: el dinero cae directo a la cuenta del negocio.
+
+Caso del demo: una estética en mostrador, con cobro de servicios y apartados presenciales de citas ('cobra $100 de apartado a Laura para el sábado').
+
+**Flujo (recorrido completo presencial)**
+1. Voz bidireccional (5–15 s) con Gemini Live: 'cobra $250 a Ana por tinte'.
+2. Extracción estructurada vía tool calling de monto, cliente, concepto y tipo (servicio o apartado).
+3. POST api.pey.mx/codi/qr (expiration: 0 o >= 360 s) → generación de QR CoDi.
+4. Despliegue inmediato del QR en pantalla grande de mostrador para escaneo directo de la clienta.
+5. Pago desde la app del banco de la clienta.
+6. Webhook codi.qr.payment_received → validación de webhook-signature, actualización en tiempo real y confirmación hablada por Gemini Live ('Pago recibido de Ana por $250').
+7. Tablero del día: cobros pagados, pendientes, apartados y total del día en vivo.
+
+**Stack**
+Python + FastAPI, voz bidireccional y confirmación hablada con Gemini Live (reutilizando patrón de VoicePharma — declarar explícitamente en la entrega), API productiva de Pey, base de datos en Firebase / Cloud Firestore (100% GCP) y despliegue en Google Cloud Platform (GCP Cloud Run). Sin integración de WhatsApp.
+
+**Calendario**
+- Mar 8: Asegurar API key en .env + habilitar CoDi en portal de Pey + repetir prueba controlada de $0.01 + repo inicial.
+- Mié 9: Backend FastAPI (generación QR + webhook Pey + validación de firma) y sesión WebSocket de Gemini Live.
+- Jue 10: Build Day (VoicePharma) — CobraVoz en pausa.
+- Vie 11: Experiencia de mostrador (QR en pantalla grande + confirmación hablada en vivo + tablero del día + persistencia) y fallback de texto para jurados.
+- Sáb 12: Despliegue en GCP Cloud Run + prueba completa presencial en la estética.
+- Dom 13: Grabar el video demo (< 3 min) mostrando flujo completo de voz, QR, pago real y confirmación hablada.
+- Lun 14: Pulir UI/estabilidad, redactar descripción, instrucciones de prueba y declaración de componentes reutilizados.
+- Mar 15: Entrega en el portal de pey.build.
+
+**Entrega**
+Proyecto y demo pública en Cloud Run antes del 15 de diciembre. El demo muestra el recorrido completo: un cobro dictado por voz, un QR presencial en pantalla pagado en vivo y la confirmación automática visual y hablada.

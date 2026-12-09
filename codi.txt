@@ -1,0 +1,50 @@
+API Pey.mx — Referencia de integración CoDi (CobraVoz)
+Credencial: PEY_API_KEY está almacenada de forma segura en .env (archivo ignorado por Git).
+
+
+
+Tú envías
+
+POST https://api.pey.mx/codi/qr
+Authorization: Bearer <PEY_API_KEY>
+
+{
+  "amount": 150,
+  "concept": "Pedido #12345",
+  "expiration": 600,
+  "numRef": "12345"
+}
+Tú recibes, cuando el cliente paga
+
+POST https://your-server.example/webhooks
+webhook-signature: v1,…
+
+{
+  "amount": 150,
+  "apiKeyId": "01M3QMMR6X9CBVDY1SF3G8QBJW",
+  "codiQrId": "01HXYZQR1234567890ABCDEFGH",
+  "concept": "Pedido #12345",
+  "datePaid": 1790724818,
+  "numRef": "12345",
+  "transactionId": "01HXYZTXN1234567890RSTUVWX",
+  "type": "codi.qr.payment_received"
+}
+
+
+Portal Pey: https://portal.pey.mx/finance/codi
+
+
+Resultado de prueba controlada ($0.01 MXN - 2026-12-08)
+--------------------------------------------------------
+Endpoint probado: POST https://api.pey.mx/codi/qr
+Autenticación: Bearer token válido (la API key fue aceptada por el gateway de Pey).
+
+1) Intento con {"amount": 0.01, "concept": "Prueba CobraVoz", "expiration": 300, "numRef": "00001"}
+   - HTTP 400 Bad Request
+   - Respuesta: {"error": {"message": "Expiration must be 0 (no expiration) or at least 360 seconds (6 minutes)", "type": "INVALID_PARAMETER", "requestId": "IGQXigJyIAMEaDA="}}
+   - Regla confirmada: el campo "expiration" debe ser 0 o >= 360 segundos.
+
+2) Reintento con {"amount": 0.01, "concept": "Prueba CobraVoz", "expiration": 360, "numRef": "00001"}
+   - HTTP 400 Bad Request
+   - Respuesta: {"error": {"message": "API key does not have CoDi enabled", "type": "INVALID_STATE", "requestId": "IGQcciIsIAMEa0w="}}
+   - Acción requerida: habilitar CoDi para esta API key (o completar la activación de CoDi / cuenta bancaria vinculada) en https://portal.pey.mx/finance/codi y repetir la prueba controlada de $0.01 MXN para capturar el esquema real de respuesta 200/201.
