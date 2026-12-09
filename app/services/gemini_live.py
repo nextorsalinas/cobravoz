@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
 
-from app.config import CATEGORIES, Settings
+from app.config import CATEGORIES, Settings, build_genai_client
 from app.models import CobroCreate
 from app.services.cobro_ops import execute_create_cobro
 from app.services.db import CobroRepository
@@ -99,21 +99,20 @@ async def run_gemini_live_bridge(
 ) -> None:
     """Handle a browser WebSocket connected for Gemini Live voice interaction."""
     await websocket.accept()
-    if not settings.gemini_api_key:
+    if not settings.gemini_configured:
         await websocket.send_json(
             {
                 "type": "voice_unavailable",
-                "message": "Falta GEMINI_API_KEY en .env para activar Gemini Live. Puedes usar la barra de texto.",
+                "message": "Falta GEMINI_API_KEY o configuración de Vertex AI para activar Gemini Live. Puedes usar la barra de texto.",
             }
         )
         await websocket.close(code=1000)
         return
 
-    from google import genai
     from google.genai import types
 
     session_id = str(uuid.uuid4())
-    client = genai.Client(api_key=settings.gemini_api_key)
+    client = build_genai_client(settings)
     live_config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=SYSTEM_INSTRUCTION,

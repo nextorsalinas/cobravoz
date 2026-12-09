@@ -25,7 +25,7 @@ async def health(request: Request) -> dict[str, object]:
         "app": "CobraVoz",
         "db_backend": repo.backend_name,
         "pey_configured": bool(settings.pey_api_key),
-        "gemini_configured": bool(settings.gemini_api_key),
+        "gemini_configured": settings.gemini_configured,
         "webhook_secret_configured": bool(settings.pey_webhook_secret),
         "categories": list(CATEGORIES),
     }

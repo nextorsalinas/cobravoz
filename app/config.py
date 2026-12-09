@@ -33,6 +33,31 @@ class Settings:
     gemini_text_model: str
     gcp_project_id: str
     firestore_collection: str
+    gemini_use_vertexai: bool = False
+    gcp_location: str = "us-central1"
+
+    @property
+    def gemini_configured(self) -> bool:
+        """Return True when Gemini API key or Vertex AI ADC config is available."""
+        return bool(self.gemini_api_key) or (self.gemini_use_vertexai and bool(self.gcp_project_id))
+
+
+def build_genai_client(settings: Settings):
+    """Create a Google GenAI client using Vertex AI ADC or an API key."""
+    from google import genai
+    from google.genai import types
+
+    if settings.gemini_use_vertexai and settings.gcp_project_id:
+        return genai.Client(
+            vertexai=True,
+            project=settings.gcp_project_id,
+            location=settings.gcp_location,
+            # Strip trailing slash so google-genai does not build //ws/... (HTTP 404).
+            http_options=types.HttpOptions(
+                base_url=f"https://{settings.gcp_location}-aiplatform.googleapis.com",
+            ),
+        )
+    return genai.Client(api_key=settings.gemini_api_key)
 
 
 def get_settings() -> Settings:
@@ -49,4 +74,6 @@ def get_settings() -> Settings:
         gemini_text_model=os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip(),
         gcp_project_id=os.getenv("GCP_PROJECT_ID", "").strip(),
         firestore_collection=os.getenv("FIRESTORE_COLLECTION", "cobros").strip() or "cobros",
+        gemini_use_vertexai=os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() in {"1", "true", "yes"},
+        gcp_location=os.getenv("GCP_LOCATION", "us-central1").strip() or "us-central1",
     )

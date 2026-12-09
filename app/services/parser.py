@@ -7,7 +7,7 @@ import logging
 import re
 from typing import Optional
 
-from app.config import CATEGORIES, Settings
+from app.config import CATEGORIES, Settings, build_genai_client
 from app.models import CategoryType, ChargeKind, ParsedCobro
 
 logger = logging.getLogger(__name__)
@@ -192,14 +192,13 @@ def parse_with_rules(text: str) -> ParsedCobro:
 
 async def parse_charge_instruction(text: str, settings: Settings) -> ParsedCobro:
     """Parse natural language charge text using Gemini if configured, else rules."""
-    if not settings.gemini_api_key:
+    if not settings.gemini_configured:
         return parse_with_rules(text)
 
     try:
-        from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=settings.gemini_api_key)
+        client = build_genai_client(settings)
         prompt = (
             "Extrae los datos de un cobro en una estética mexicana a partir de esta frase.\n"
             f"Categorías permitidas (usa exactamente una): {', '.join(CATEGORIES)}.\n"
