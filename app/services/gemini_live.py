@@ -1,4 +1,4 @@
-"""Bidirectional Gemini Live WebSocket bridge for CobraVoz counter voice control."""
+"""Bidirectional Gemini Live WebSocket bridge for CobraVoz orchestrator."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from typing import Any
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.config import CATEGORIES, Settings, build_genai_client
-from app.models import CobroCreate
-from app.services.cobro_ops import execute_create_cobro
+from app.models import CitaCreate, CobroCreate
+from app.services.cobro_ops import execute_create_cobro, execute_schedule_cita
 from app.services.db import CobroRepository
 from app.services.parser import classify_category
 from app.services.pey import PeyAPIError, PeyClient
@@ -21,14 +21,17 @@ from app.services.realtime import RealtimeHub
 logger = logging.getLogger(__name__)
 
 SYSTEM_INSTRUCTION = (
-    "Eres CobraVoz, el asistente de cobro presencial por voz de una estética mexicana.\n"
+    "Eres CobraVoz, el orquestador presencial por voz de cobros y citas de la estética Alexandra Pink.\n"
     "Habla en español mexicano natural, cálido y breve (máximo 1-2 oraciones).\n"
-    "Cuando te pidan cobrar o apartar un servicio:\n"
-    "1) Llama de inmediato a la herramienta crear_cobro.\n"
+    "Cuando te pidan cobrar un servicio o un adelanto:\n"
+    "1) Llama de inmediato a crear_cobro.\n"
     f"2) Clasifica siempre en una de estas categorías exactas: {', '.join(CATEGORIES)}.\n"
-    "3) Si dicen 'apartado' o 'anticipo', usa tipo='apartado' y captura cita_fecha si la mencionan.\n"
-    "4) Una vez creado el QR, indica brevemente que el QR CoDi ya está en pantalla para que la clienta lo escanee.\n"
-    "Cuando pregunten cuánto llevan vendido, pendiente o por categoría, llama a consultar_resumen.\n"
+    "3) Si dicen 'adelanto', 'apartado' o 'anticipo', usa tipo='adelanto' y captura cita_fecha si la mencionan.\n"
+    "4) Indica brevemente que el QR CoDi ya está en pantalla para que la clienta lo escanee.\n"
+    "Cuando te pidan agendar o reservar una cita (con o sin adelanto):\n"
+    "1) Llama de inmediato a agendar_cita con cliente, servicio, categoria, fecha_hora y adelanto_monto (si piden anticipo/adelanto).\n"
+    "2) Si incluye adelanto_monto, indica que la cita quedó registrada y el QR de adelanto ya está en pantalla para confirmarla al pagar.\n"
+    "Cuando pregunten por las citas o por cuánto llevan vendido, llama a consultar_citas o consultar_resumen.\n"
     "Cuando recibas una notificación del sistema de pago recibido, anúncialo con entusiasmo y claridad."
 )
 
@@ -51,7 +54,7 @@ def _build_live_tools() -> list[dict[str, Any]]:
                             },
                             "concept": {
                                 "type": "string",
-                                "description": "Concepto corto del servicio o apartado.",
+                                "description": "Concepto corto del servicio o adelanto.",
                             },
                             "cliente": {
                                 "type": "string",
@@ -64,21 +67,68 @@ def _build_live_tools() -> list[dict[str, Any]]:
                             },
                             "tipo": {
                                 "type": "string",
-                                "enum": ["servicio", "apartado"],
-                                "description": "Usa 'apartado' si es anticipo/apartado de cita.",
+                                "enum": ["servicio", "adelanto"],
+                                "description": "Usa 'adelanto' si es anticipo/adelanto/apartado.",
                             },
                             "cita_fecha": {
                                 "type": "string",
-                                "description": "Día o fecha de la cita si es apartado (opcional).",
+                                "description": "Día o fecha de la cita si aplica (opcional).",
                             },
                         },
                         "required": ["amount", "concept", "categoria"],
                     },
                 },
                 {
+                    "name": "agendar_cita",
+                    "description": (
+                        "Guarda una cita en la agenda de Alexandra Pink y opcionalmente genera un QR CoDi de adelanto."
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "cliente": {
+                                "type": "string",
+                                "description": "Nombre de la clienta.",
+                            },
+                            "servicio": {
+                                "type": "string",
+                                "description": "Servicio solicitado en la cita.",
+                            },
+                            "categoria": {
+                                "type": "string",
+                                "enum": list(CATEGORIES),
+                                "description": "Categoría exacta del servicio.",
+                            },
+                            "fecha_hora": {
+                                "type": "string",
+                                "description": "Día y hora acordada (ej. 'sábado 11:00 am').",
+                            },
+                            "adelanto_monto": {
+                                "type": "number",
+                                "description": "Monto del adelanto en MXN si la clienta pagará anticipo ahora (opcional).",
+                            },
+                            "notas": {
+                                "type": "string",
+                                "description": "Notas adicionales opcionales.",
+                            },
+                        },
+                        "required": ["cliente", "servicio", "categoria", "fecha_hora"],
+                    },
+                },
+                {
                     "name": "consultar_resumen",
                     "description": (
-                        "Consulta el total cobrado hoy, pagos pendientes, apartados y desglose por categoría."
+                        "Consulta el total cobrado hoy, pagos pendientes, adelantos, citas activas y desglose por categoría."
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {},
+                    },
+                },
+                {
+                    "name": "consultar_citas",
+                    "description": (
+                        "Consulta las citas registradas en la agenda (agendadas, esperando adelanto o confirmadas)."
                     ),
                     "parameters": {
                         "type": "object",
@@ -97,7 +147,7 @@ async def run_gemini_live_bridge(
     repo: CobroRepository,
     hub: RealtimeHub,
 ) -> None:
-    """Handle a browser WebSocket connected for Gemini Live voice interaction."""
+    """Handle a browser WebSocket connected for CobraVoz live voice orchestration."""
     await websocket.accept()
     if not settings.gemini_configured:
         await websocket.send_json(
@@ -239,20 +289,60 @@ async def _execute_live_tool(
     websocket: WebSocket,
 ) -> dict[str, Any]:
     if fn_name == "consultar_resumen":
-        resumen = repo.get_resumen_dia()
-        return resumen.model_dump()
+        return repo.get_resumen_dia().model_dump()
+
+    if fn_name == "consultar_citas":
+        citas = [c.model_dump() for c in repo.list_citas()[:10]]
+        return {"total": len(citas), "citas": citas}
+
+    if fn_name == "agendar_cita":
+        try:
+            servicio = str(args.get("servicio") or "Servicio de estética")
+            raw_cat = args.get("categoria")
+            categoria = raw_cat if raw_cat in CATEGORIES else classify_category(servicio)
+            raw_adelanto = args.get("adelanto_monto")
+            adelanto = float(raw_adelanto) if raw_adelanto not in (None, "", 0) else None
+            payload = CitaCreate(
+                cliente=str(args.get("cliente") or "Clienta"),
+                servicio=servicio,
+                categoria=categoria,  # type: ignore[arg-type]
+                fecha_hora=str(args.get("fecha_hora") or "Por confirmar"),
+                adelanto_monto=adelanto if adelanto and adelanto > 0 else None,
+                notas=args.get("notas"),
+            )
+            cita, cobro = await execute_schedule_cita(payload, pey_client, repo, hub)
+            return {
+                "ok": True,
+                "cita_id": cita.id,
+                "cliente": cita.cliente,
+                "servicio": cita.servicio,
+                "fecha_hora": cita.fecha_hora,
+                "estado": cita.estado,
+                "cobro_id": cobro.id if cobro else None,
+                "codi_qr_id": cobro.codi_qr_id if cobro else None,
+            }
+        except PeyAPIError as exc:
+            await hub.broadcast_ui(
+                "pey_error",
+                {"status_code": exc.status_code, "error_type": exc.error_type, "message": exc.message},
+            )
+            await websocket.send_json({"type": "voice_error", "message": exc.message})
+            return {"ok": False, "error": exc.message, "error_type": exc.error_type}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     if fn_name == "crear_cobro":
         try:
             concept = str(args.get("concept") or "Servicio de estética")
             raw_cat = args.get("categoria")
             categoria = raw_cat if raw_cat in CATEGORIES else classify_category(concept)
+            raw_tipo = str(args.get("tipo") or "servicio").lower()
             payload = CobroCreate(
                 amount=float(args["amount"]),
                 concept=concept,
                 cliente=str(args.get("cliente") or "Clienta"),
                 categoria=categoria,  # type: ignore[arg-type]
-                tipo="apartado" if args.get("tipo") == "apartado" else "servicio",
+                tipo="adelanto" if raw_tipo in {"adelanto", "apartado", "anticipo"} else "servicio",
                 cita_fecha=args.get("cita_fecha"),
             )
             record = await execute_create_cobro(payload, pey_client, repo, hub)

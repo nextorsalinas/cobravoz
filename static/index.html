@@ -22,10 +22,10 @@
     href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
 </head>
 <body>
-  <!-- Splash Screen (400ms VoicePharma motif) -->
+  <!-- Splash Screen (~3s) -->
   <div id="splash" class="splash" aria-hidden="true">
     <div class="splash-inner">
       <div class="wordmark wordmark-lg">
@@ -48,9 +48,15 @@
       </button>
 
       <nav class="sidebar-nav">
-        <button type="button" class="nav-item active" data-view="cobrar" title="Cobrar">
+        <button type="button" class="nav-item active" data-view="cobravoz" title="CobraVoz">
           <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-          <span class="nav-label">Cobrar</span>
+          <span class="nav-label">CobraVoz</span>
+        </button>
+
+        <button type="button" class="nav-item" data-view="citas" title="Citas">
+          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
+          <span class="nav-label">Citas</span>
+          <span id="badge-citas" class="nav-badge hidden">0</span>
         </button>
 
         <button type="button" class="nav-item" data-view="ingresos" title="Ingresos">
@@ -61,12 +67,6 @@
         <button type="button" class="nav-item" data-view="conceptos" title="Conceptos">
           <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect width="6" height="4" x="9" y="3" rx="1"/><path d="M9 12h6"/><path d="M9 16h6"/></svg>
           <span class="nav-label">Conceptos</span>
-        </button>
-
-        <button type="button" class="nav-item" data-view="apartados" title="Apartados">
-          <svg class="nav-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg>
-          <span class="nav-label">Apartados</span>
-          <span id="badge-apartados" class="nav-badge hidden">0</span>
         </button>
 
         <div class="nav-spacer"></div>
@@ -96,7 +96,7 @@
           </button>
         </div>
 
-        <button id="go-home-btn" class="wordmark-btn" type="button" title="Ir al Harness CobraVoz">
+        <button id="go-home-btn" class="wordmark-btn" type="button" title="Ir al orquestador CobraVoz">
           <span class="wordmark">
             <span class="wordmark-emerald">cobra</span><span class="wordmark-slate">voz</span>
           </span>
@@ -110,7 +110,7 @@
           <div class="alert-content">
             <svg class="alert-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
             <div>
-              <strong id="error-title">Error en API de Pey</strong>
+              <strong id="error-title">Error en CobraVoz</strong>
               <p id="error-message"></p>
             </div>
           </div>
@@ -119,8 +119,8 @@
           </button>
         </div>
 
-        <!-- VIEW 1: Cobrar (VoicePharma-style minimalist harness) -->
-        <section id="view-cobrar" class="view view-cobrar">
+        <!-- VIEW 1: CobraVoz (Unified Orchestrator: Charges, Advances & Appointments) -->
+        <section id="view-cobravoz" class="view view-cobrar">
           <!-- State A: Ready -->
           <div id="state-ready" class="center-stage">
             <div class="orb-wrap">
@@ -137,24 +137,24 @@
             </div>
 
             <form id="text-charge-form" class="prompt-pill" autocomplete="off">
-              <label class="sr-only" for="charge-input">Dicta o escribe el cobro</label>
+              <label class="sr-only" for="charge-input">Cobra o agenda una cita</label>
               <input
                 id="charge-input"
                 type="text"
-                placeholder="Dime qué cobrar (ej. cobra $250 a Ana por tinte)..."
+                placeholder="Cobra o agenda una cita..."
                 required
               />
-              <button id="text-submit-btn" class="send-btn" type="submit" disabled aria-label="Generar cobro CoDi">
+              <button id="text-submit-btn" class="send-btn" type="submit" disabled aria-label="Ejecutar con CobraVoz">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
               </button>
             </form>
           </div>
 
-          <!-- State B: Active QR -->
+          <!-- State B: Active CoDi QR -->
           <div id="state-active" class="qr-stage hidden">
             <div class="stage-badges">
               <span id="active-category" class="tag tag-emerald">Servicio capilar</span>
-              <span id="active-tipo" class="tag tag-amber hidden">Apartado</span>
+              <span id="active-tipo" class="tag tag-amber hidden">Adelanto</span>
             </div>
 
             <div id="active-amount" class="stage-amount">$0.00</div>
@@ -177,11 +177,11 @@
 
             <div class="stage-actions">
               <button id="cancel-charge-btn" type="button" class="btn-outline-danger">Cancelar</button>
-              <button id="new-from-active-btn" type="button" class="btn-outline">Nuevo cobro</button>
+              <button id="new-from-active-btn" type="button" class="btn-outline">Nuevo</button>
             </div>
           </div>
 
-          <!-- State C: Paid -->
+          <!-- State C: Payment Confirmed -->
           <div id="state-paid" class="paid-stage hidden">
             <div class="paid-orb" aria-hidden="true">
               <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
@@ -197,11 +197,51 @@
               <div><span>Transacción</span><strong id="paid-txn" class="mono">—</strong></div>
             </div>
 
-            <button id="next-charge-btn" type="button" class="btn-dark-pill">Siguiente cobro</button>
+            <button id="next-charge-btn" type="button" class="btn-dark-pill">Siguiente</button>
+          </div>
+
+          <!-- State D: Appointment Scheduled (without advance QR) -->
+          <div id="state-cita-ok" class="paid-stage hidden">
+            <div class="paid-orb" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg>
+            </div>
+            <span class="paid-kicker">Cita agendada</span>
+            <div id="cita-ok-servicio" class="stage-concept stage-concept-lg">Servicio</div>
+            <p id="cita-ok-cliente" class="stage-client">Clienta</p>
+
+            <div class="ticket-rows">
+              <div><span>Fecha y hora</span><strong id="cita-ok-fecha">—</strong></div>
+              <div><span>Categoría</span><strong id="cita-ok-cat">—</strong></div>
+              <div><span>Estado</span><strong id="cita-ok-estado">Agendada</strong></div>
+            </div>
+
+            <div class="stage-actions" style="margin-top: 16px;">
+              <button id="go-citas-btn" type="button" class="btn-outline">Ver en Citas</button>
+              <button id="done-cita-btn" type="button" class="btn-dark-pill" style="margin-top:0;flex:1;">Listo</button>
+            </div>
           </div>
         </section>
 
-        <!-- VIEW 2: Ingresos & Categorías -->
+        <!-- VIEW 2: Citas -->
+        <section id="view-citas" class="view view-panel hidden">
+          <div class="panel-head">
+            <div>
+              <h2>Citas</h2>
+              <p class="panel-sub">Las citas con adelanto se confirman solas al recibir el pago CoDi</p>
+            </div>
+          </div>
+
+          <div id="citas-filters" class="filter-pills">
+            <button type="button" class="filter-pill active" data-cita-filter="todas">Todas</button>
+            <button type="button" class="filter-pill" data-cita-filter="confirmada">Confirmadas</button>
+            <button type="button" class="filter-pill" data-cita-filter="pendiente_adelanto">Esperando adelanto</button>
+            <button type="button" class="filter-pill" data-cita-filter="agendada">Agendadas</button>
+          </div>
+
+          <ul id="view-citas-list" class="movements-list"></ul>
+        </section>
+
+        <!-- VIEW 3: Ingresos & Categorías -->
         <section id="view-ingresos" class="view view-panel hidden">
           <div class="panel-head">
             <div>
@@ -220,8 +260,8 @@
               <strong id="kpi-pendiente" class="mono">$0.00</strong>
             </div>
             <div class="kpi-tile">
-              <span>Apartados</span>
-              <strong id="kpi-apartados" class="mono">0</strong>
+              <span>Adelantos</span>
+              <strong id="kpi-adelantos" class="mono">0</strong>
             </div>
           </div>
 
@@ -229,7 +269,7 @@
           <div id="view-category-bars" class="category-bars"></div>
         </section>
 
-        <!-- VIEW 3: Conceptos / Movimientos -->
+        <!-- VIEW 4: Conceptos / Movimientos -->
         <section id="view-conceptos" class="view view-panel hidden">
           <div class="panel-head">
             <div>
@@ -251,29 +291,24 @@
           <ul id="view-movements-list" class="movements-list"></ul>
         </section>
 
-        <!-- VIEW 4: Apartados -->
-        <section id="view-apartados" class="view view-panel hidden">
-          <div class="panel-head">
-            <div>
-              <h2>Apartados de citas</h2>
-              <p class="panel-sub">Anticipos vinculados a su categoría de servicio</p>
-            </div>
-          </div>
-          <ul id="view-apartados-list" class="movements-list"></ul>
-        </section>
-
-        <!-- VIEW 5: Pendientes -->
+        <!-- VIEW 5: Pendientes (Por cobrar + Adelantos) -->
         <section id="view-pendientes" class="view view-panel hidden">
           <div class="panel-head">
             <div>
-              <h2>Cobros pendientes</h2>
-              <p class="panel-sub">Toca cualquiera para mostrar su QR CoDi en el mostrador</p>
+              <h2>Pendientes y adelantos</h2>
+              <p class="panel-sub">Toca cualquier cobro pendiente para mostrar su QR CoDi</p>
             </div>
           </div>
+
+          <div id="pendientes-filters" class="filter-pills">
+            <button type="button" class="filter-pill active" data-pend-tab="por_cobrar">Por cobrar</button>
+            <button type="button" class="filter-pill" data-pend-tab="adelantos">Adelantos</button>
+          </div>
+
           <ul id="view-pendientes-list" class="movements-list"></ul>
         </section>
 
-        <!-- Real-Time Floating Bottom Indicator (Harness Dock) -->
+        <!-- Real-Time Floating Bottom Indicator -->
         <div id="realtime-dock" class="realtime-dock" aria-label="Indicador inferior de ingresos en tiempo real">
           <button id="dock-toggle" class="dock-btn" type="button" aria-expanded="false" aria-controls="bottom-sheet">
             <span class="dock-dot" aria-hidden="true"></span>
@@ -292,9 +327,14 @@
 
       <!-- Mobile Bottom Navigation -->
       <nav class="mobile-nav" aria-label="Navegación móvil">
-        <button type="button" class="mnav-item active" data-view="cobrar">
+        <button type="button" class="mnav-item active" data-view="cobravoz">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
-          <span>Cobrar</span>
+          <span>CobraVoz</span>
+        </button>
+        <button type="button" class="mnav-item" data-view="citas">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
+          <span>Citas</span>
+          <span id="mbadge-citas" class="nav-badge hidden">0</span>
         </button>
         <button type="button" class="mnav-item" data-view="ingresos">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></svg>
@@ -303,10 +343,6 @@
         <button type="button" class="mnav-item" data-view="conceptos">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect width="6" height="4" x="9" y="3" rx="1"/></svg>
           <span>Conceptos</span>
-        </button>
-        <button type="button" class="mnav-item" data-view="apartados">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
-          <span>Apartados</span>
         </button>
         <button type="button" class="mnav-item" data-view="pendientes">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>
@@ -327,14 +363,14 @@
         <p id="sheet-date" class="panel-sub">Hoy</p>
       </div>
       <button id="sheet-close" class="icon-close" type="button" aria-label="Cerrar panel">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
     </div>
 
     <div class="kpi-row">
       <div class="kpi-tile"><span>Pagado</span><strong id="sheet-kpi-pagado" class="mono">$0.00</strong></div>
       <div class="kpi-tile"><span>Pendiente</span><strong id="sheet-kpi-pendiente" class="mono">$0.00</strong></div>
-      <div class="kpi-tile"><span>Apartados</span><strong id="sheet-kpi-apartados" class="mono">0</strong></div>
+      <div class="kpi-tile"><span>Adelantos</span><strong id="sheet-kpi-adelantos" class="mono">0</strong></div>
     </div>
 
     <div class="sheet-block">
@@ -351,7 +387,7 @@
     </div>
   </section>
 
-  <script src="/static/voice.js?v=7"></script>
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/voice.js?v=8"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

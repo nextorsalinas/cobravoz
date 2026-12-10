@@ -1,4 +1,4 @@
-"""Pydantic models for CobraVoz payments, parsing, and daily summaries."""
+"""Pydantic models for CobraVoz payments, appointments, parsing, and daily summaries."""
 
 from __future__ import annotations
 
@@ -13,8 +13,16 @@ CategoryType = Literal[
     "Servicio capilar",
     "Otros",
 ]
-ChargeKind = Literal["servicio", "apartado"]
+ChargeKind = Literal["servicio", "adelanto"]
 ChargeStatus = Literal["pendiente", "pagado", "expirado", "cancelado"]
+CitaStatus = Literal[
+    "agendada",
+    "pendiente_adelanto",
+    "confirmada",
+    "completada",
+    "cancelada",
+]
+OrchestratorIntent = Literal["cobro", "cita", "cita_con_adelanto"]
 
 
 def normalize_expiration(seconds: int) -> int:
@@ -22,6 +30,13 @@ def normalize_expiration(seconds: int) -> int:
     if seconds <= 0:
         return 0
     return max(360, seconds)
+
+
+def _normalize_charge_kind(value: object) -> str:
+    """Normalize legacy 'apartado' records/inputs into 'adelanto'."""
+    if isinstance(value, str) and value.strip().lower() in {"apartado", "adelanto", "anticipo"}:
+        return "adelanto"
+    return "servicio" if value in (None, "") else str(value)
 
 
 class CobroCreate(BaseModel):
@@ -33,8 +48,14 @@ class CobroCreate(BaseModel):
     categoria: Optional[CategoryType] = None
     tipo: ChargeKind = "servicio"
     cita_fecha: Optional[str] = Field(default=None, max_length=60)
+    cita_id: Optional[str] = Field(default=None, max_length=80)
     expiration: int = Field(default=600, ge=0)
     num_ref: Optional[str] = Field(default=None, max_length=7)
+
+    @field_validator("tipo", mode="before")
+    @classmethod
+    def _normalize_tipo(cls, value: object) -> str:
+        return _normalize_charge_kind(value)
 
     @field_validator("concept", "cliente")
     @classmethod
@@ -61,7 +82,7 @@ class CobroCreate(BaseModel):
 
 
 class CobroTextRequest(BaseModel):
-    """Natural language instruction to parse and create a CoDi charge."""
+    """Natural language instruction for CobraVoz orchestrator or parser."""
 
     text: str = Field(..., min_length=2, max_length=300)
     expiration: int = Field(default=600, ge=0)
@@ -78,6 +99,11 @@ class ParsedCobro(BaseModel):
     cita_fecha: Optional[str] = None
     parser_source: Literal["gemini", "rules"] = "rules"
 
+    @field_validator("tipo", mode="before")
+    @classmethod
+    def _normalize_tipo(cls, value: object) -> str:
+        return _normalize_charge_kind(value)
+
 
 class CobroRecord(BaseModel):
     """Persisted charge record."""
@@ -91,6 +117,7 @@ class CobroRecord(BaseModel):
     categoria: CategoryType
     tipo: ChargeKind
     cita_fecha: Optional[str] = None
+    cita_id: Optional[str] = None
     estado: ChargeStatus = "pendiente"
     expiration: int = 600
     qr_image_data_url: Optional[str] = None
@@ -98,6 +125,68 @@ class CobroRecord(BaseModel):
     transaction_id: Optional[str] = None
     paid_at: Optional[str] = None
     created_at: str
+
+    @field_validator("tipo", mode="before")
+    @classmethod
+    def _normalize_tipo(cls, value: object) -> str:
+        return _normalize_charge_kind(value)
+
+
+class CitaCreate(BaseModel):
+    """Input payload to schedule an appointment with optional advance payment."""
+
+    cliente: str = Field(default="Clienta", min_length=1, max_length=80)
+    servicio: str = Field(..., min_length=1, max_length=120)
+    categoria: Optional[CategoryType] = None
+    fecha_hora: str = Field(default="Por confirmar", min_length=1, max_length=80)
+    adelanto_monto: Optional[float] = Field(default=None, gt=0)
+    notas: Optional[str] = Field(default=None, max_length=240)
+    expiration: int = Field(default=600, ge=0)
+
+    @field_validator("cliente", "servicio", "fecha_hora")
+    @classmethod
+    def _strip_fields(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("El campo no puede estar vacío")
+        return cleaned
+
+    @field_validator("expiration")
+    @classmethod
+    def _validate_expiration(cls, value: int) -> int:
+        return normalize_expiration(value)
+
+
+class CitaRecord(BaseModel):
+    """Persisted appointment record."""
+
+    id: str
+    cliente: str
+    servicio: str
+    categoria: CategoryType
+    fecha_hora: str
+    estado: CitaStatus = "agendada"
+    adelanto_monto: Optional[float] = None
+    adelanto_pagado: bool = False
+    cobro_id: Optional[str] = None
+    codi_qr_id: Optional[str] = None
+    notas: Optional[str] = None
+    created_at: str
+
+
+class CitaStatusUpdate(BaseModel):
+    """Payload to update an appointment status."""
+
+    estado: CitaStatus
+
+
+class OrchestratorResult(BaseModel):
+    """Unified response returned by POST /api/orquestar."""
+
+    intent: OrchestratorIntent
+    cobro: Optional[CobroRecord] = None
+    cita: Optional[CitaRecord] = None
+    message: str
 
 
 class CategoriaResumen(BaseModel):
@@ -110,12 +199,13 @@ class CategoriaResumen(BaseModel):
 
 
 class ResumenDia(BaseModel):
-    """Daily summary returned to the bottom dock and voice tools."""
+    """Daily summary returned to the bottom dock, panels, and voice tools."""
 
     fecha: str
     total_pagado: float
     total_pendiente: float
     conteo_pagados: int
     conteo_pendientes: int
-    conteo_apartados: int
+    conteo_adelantos: int
+    conteo_citas: int = 0
     por_categoria: list[CategoriaResumen]

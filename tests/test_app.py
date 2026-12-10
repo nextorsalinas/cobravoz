@@ -1,4 +1,4 @@
-"""Automated tests for CobraVoz backend, parser, Pey client, and webhooks."""
+"""Automated tests for CobraVoz orchestrator, appointments, Pey client, and webhooks."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.config import Settings
 from app.main import create_app
 from app.models import normalize_expiration
 from app.services.db import CobroRepository
-from app.services.parser import parse_with_rules
+from app.services.parser import parse_orchestrator_with_rules, parse_with_rules
 from app.services.pey import PeyClient, verify_webhook_signature
 
 
@@ -38,7 +38,7 @@ def _mock_pey_transport() -> httpx.MockTransport:
         return httpx.Response(
             200,
             json={
-                "codiQrId": "01TESTQR1234567890",
+                "codiQrId": f"01TESTQR{payload['numRef']}",
                 "numRef": payload["numRef"],
                 "qr": "codi://pay?ref=" + payload["numRef"],
             },
@@ -73,11 +73,11 @@ def test_health_and_index_html() -> None:
     page = client.get("/")
     assert page.status_code == 200
     assert "CobraVoz" in page.text
-    for cat in ("Peinados", "Cortes", "Uñas", "Maquillaje", "Servicio capilar"):
-        assert cat in page.text
+    for text_item in ("Peinados", "Cortes", "Uñas", "Maquillaje", "Servicio capilar", "Citas", "Adelantos", "Por cobrar"):
+        assert text_item in page.text
 
 
-def test_parser_categories_and_apartado() -> None:
+def test_parser_categories_and_adelanto() -> None:
     p1 = parse_with_rules("Cobra $350 a Sofía por peinado")
     assert p1.amount == 350.0
     assert p1.cliente == "Sofía"
@@ -94,14 +94,31 @@ def test_parser_categories_and_apartado() -> None:
     assert p4.amount == 100.0
     assert p4.cliente == "Laura"
     assert p4.categoria == "Maquillaje"
-    assert p4.tipo == "apartado"
+    assert p4.tipo == "adelanto"
     assert p4.cita_fecha is not None and "sábado" in p4.cita_fecha.lower()
+
+    p4b = parse_with_rules("Cobra $150 de adelanto a Elena por tinte")
+    assert p4b.tipo == "adelanto"
+    assert p4b.categoria == "Servicio capilar"
 
     p5 = parse_with_rules("Cobra $250 a Ana por tinte")
     assert p5.categoria == "Servicio capilar"
 
     p6 = parse_with_rules("Cobra $95 por shampoo")
     assert p6.categoria == "Otros"
+
+    orch_cita = parse_orchestrator_with_rules("Agenda cita a Laura el sábado a las 11 por maquillaje")
+    assert orch_cita.intent == "cita"
+    assert orch_cita.cliente == "Laura"
+    assert orch_cita.categoria == "Maquillaje"
+    assert orch_cita.fecha_hora is not None and "sábado" in orch_cita.fecha_hora.lower()
+
+    orch_adelanto = parse_orchestrator_with_rules(
+        "Agenda cita a Laura el sábado a las 11 por maquillaje con $100 de adelanto"
+    )
+    assert orch_adelanto.intent == "cita_con_adelanto"
+    assert orch_adelanto.amount == 100.0
+    assert orch_adelanto.categoria == "Maquillaje"
 
 
 def test_expiration_normalization_and_hmac_verification() -> None:
@@ -128,31 +145,27 @@ def test_end_to_end_charge_and_idempotent_webhook() -> None:
     )
     client = TestClient(app)
 
-    # 1. Create charge from natural text
     created_resp = client.post(
         "/api/cobros/texto",
         json={"text": "Cobra $250 a Ana por tinte", "expiration": 300},
     )
     assert created_resp.status_code == 200
     created = created_resp.json()
-    assert created["codi_qr_id"] == "01TESTQR1234567890"
     assert created["expiration"] == 360
     assert created["categoria"] == "Servicio capilar"
     assert created["estado"] == "pendiente"
     assert created["qr_image_data_url"].startswith("data:image/png;base64,")
 
-    # 2. Daily summary shows pending before payment
     resumen_before = client.get("/api/resumen-dia").json()
     assert resumen_before["total_pagado"] == 0.0
     assert resumen_before["total_pendiente"] == 250.0
     assert resumen_before["conteo_pendientes"] == 1
 
-    # 3. Signed webhook confirms payment
     webhook_payload = json.dumps(
         {
             "amount": 250,
             "apiKeyId": "01KEY",
-            "codiQrId": "01TESTQR1234567890",
+            "codiQrId": created["codi_qr_id"],
             "concept": "tinte",
             "datePaid": 1790724818,
             "numRef": created["num_ref"],
@@ -171,7 +184,6 @@ def test_end_to_end_charge_and_idempotent_webhook() -> None:
     assert wh1.json()["newly_paid"] is True
     assert wh1.json()["estado"] == "pagado"
 
-    # 4. Duplicate webhook is idempotent
     wh2 = client.post(
         "/webhooks/pey",
         content=webhook_payload,
@@ -180,7 +192,6 @@ def test_end_to_end_charge_and_idempotent_webhook() -> None:
     assert wh2.status_code == 200
     assert wh2.json()["newly_paid"] is False
 
-    # 5. Summary updated by category
     resumen_after = client.get("/api/resumen-dia").json()
     assert resumen_after["total_pagado"] == 250.0
     assert resumen_after["total_pendiente"] == 0.0
@@ -191,6 +202,82 @@ def test_end_to_end_charge_and_idempotent_webhook() -> None:
     assert capilar["total"] == 250.0
     assert capilar["conteo"] == 1
     assert capilar["porcentaje"] == 100.0
+
+
+def test_orchestrator_cita_without_adelanto() -> None:
+    settings = _test_settings()
+    app = create_app(
+        settings=settings,
+        repo=CobroRepository(settings, force_memory=True),
+        pey_client=PeyClient(settings, transport=_mock_pey_transport()),
+    )
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/orquestar",
+        json={"text": "Agenda cita a Sofía el viernes a las 4 pm por peinado"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["intent"] == "cita"
+    assert body["cobro"] is None
+    assert body["cita"]["cliente"] == "Sofía"
+    assert body["cita"]["categoria"] == "Peinados"
+    assert body["cita"]["estado"] == "agendada"
+
+    citas = client.get("/api/citas").json()
+    assert len(citas) == 1
+    assert citas[0]["estado"] == "agendada"
+
+
+def test_orchestrator_cita_with_adelanto_confirms_on_webhook() -> None:
+    secret = "whsec_cita"
+    settings = _test_settings(webhook_secret=secret)
+    app = create_app(
+        settings=settings,
+        repo=CobroRepository(settings, force_memory=True),
+        pey_client=PeyClient(settings, transport=_mock_pey_transport()),
+    )
+    client = TestClient(app)
+
+    resp = client.post(
+        "/api/orquestar",
+        json={"text": "Agenda cita a Laura el sábado a las 11 por maquillaje con $100 de adelanto"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["intent"] == "cita_con_adelanto"
+    assert body["cobro"]["tipo"] == "adelanto"
+    assert body["cobro"]["amount"] == 100.0
+    assert body["cita"]["estado"] == "pendiente_adelanto"
+    assert body["cita"]["adelanto_pagado"] is False
+
+    payload = json.dumps(
+        {
+            "type": "codi.qr.payment_received",
+            "codiQrId": body["cobro"]["codi_qr_id"],
+            "transactionId": "01TXNCITA",
+            "datePaid": 1790724818,
+        }
+    ).encode("utf-8")
+    sig = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+    wh = client.post(
+        "/webhooks/pey",
+        content=payload,
+        headers={"webhook-signature": f"v1,{sig}", "Content-Type": "application/json"},
+    )
+    assert wh.status_code == 200
+    assert wh.json()["newly_paid"] is True
+
+    citas = client.get("/api/citas").json()
+    assert citas[0]["estado"] == "confirmada"
+    assert citas[0]["adelanto_pagado"] is True
+
+    resumen = client.get("/api/resumen-dia").json()
+    assert resumen["total_pagado"] == 100.0
+    assert resumen["conteo_adelantos"] == 1
+    assert resumen["conteo_citas"] == 1
 
 
 def test_webhook_root_alias_and_wrapped_payload() -> None:
@@ -251,5 +338,3 @@ def test_pwa_manifest_and_service_worker() -> None:
         icon_resp = client.get(icon_path)
         assert icon_resp.status_code == 200
         assert icon_resp.content[:4] == b"\x89PNG"
-
-

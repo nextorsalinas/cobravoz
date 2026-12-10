@@ -33,6 +33,7 @@ class Settings:
     gemini_text_model: str
     gcp_project_id: str
     firestore_collection: str
+    firestore_citas_collection: str = "citas"
     gemini_use_vertexai: bool = False
     gcp_location: str = "us-central1"
 
@@ -74,6 +75,7 @@ def get_settings() -> Settings:
         gemini_text_model=os.getenv("GEMINI_TEXT_MODEL", "gemini-2.5-flash").strip(),
         gcp_project_id=os.getenv("GCP_PROJECT_ID", "").strip(),
         firestore_collection=os.getenv("FIRESTORE_COLLECTION", "cobros").strip() or "cobros",
+        firestore_citas_collection=os.getenv("FIRESTORE_CITAS_COLLECTION", "citas").strip() or "citas",
         gemini_use_vertexai=os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() in {"1", "true", "yes"},
         gcp_location=os.getenv("GCP_LOCATION", "us-central1").strip() or "us-central1",
     )

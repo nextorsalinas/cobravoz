@@ -1,13 +1,16 @@
 /**
- * CobraVoz Harness UI + Real-Time Dock & VoicePharma-inspired navigation.
+ * CobraVoz Orchestrator UI + Citas + Pendientes/Adelantos + Real-Time Dock.
  */
 (() => {
   const state = {
-    currentView: "cobrar",
+    currentView: "cobravoz",
     currentCobro: null,
     resumen: null,
     movimientos: [],
+    citas: [],
     selectedCategory: null,
+    citaFilter: "todas",
+    pendientesTab: "por_cobrar",
     privacyHidden: false,
     countdownTimer: null,
     eventsWs: null,
@@ -25,12 +28,14 @@
     errorTitle: document.getElementById("error-title"),
     errorMessage: document.getElementById("error-message"),
     errorClose: document.getElementById("error-close"),
-    badgeApartados: document.getElementById("badge-apartados"),
+    badgeCitas: document.getElementById("badge-citas"),
+    mbadgeCitas: document.getElementById("mbadge-citas"),
     badgePendientes: document.getElementById("badge-pendientes"),
     mbadgePendientes: document.getElementById("mbadge-pendientes"),
     stateReady: document.getElementById("state-ready"),
     stateActive: document.getElementById("state-active"),
     statePaid: document.getElementById("state-paid"),
+    stateCitaOk: document.getElementById("state-cita-ok"),
     micBtn: document.getElementById("mic-btn"),
     voiceStatus: document.getElementById("voice-status"),
     transcriptBox: document.getElementById("transcript-box"),
@@ -57,13 +62,20 @@
     paidRef: document.getElementById("paid-ref"),
     paidTxn: document.getElementById("paid-txn"),
     nextChargeBtn: document.getElementById("next-charge-btn"),
+    citaOkServicio: document.getElementById("cita-ok-servicio"),
+    citaOkCliente: document.getElementById("cita-ok-cliente"),
+    citaOkFecha: document.getElementById("cita-ok-fecha"),
+    citaOkCat: document.getElementById("cita-ok-cat"),
+    citaOkEstado: document.getElementById("cita-ok-estado"),
+    goCitasBtn: document.getElementById("go-citas-btn"),
+    doneCitaBtn: document.getElementById("done-cita-btn"),
     ingresosDate: document.getElementById("ingresos-date"),
     kpiPagado: document.getElementById("kpi-pagado"),
     kpiPendiente: document.getElementById("kpi-pendiente"),
-    kpiApartados: document.getElementById("kpi-apartados"),
+    kpiAdelantos: document.getElementById("kpi-adelantos"),
     viewCategoryBars: document.getElementById("view-category-bars"),
     viewMovementsList: document.getElementById("view-movements-list"),
-    viewApartadosList: document.getElementById("view-apartados-list"),
+    viewCitasList: document.getElementById("view-citas-list"),
     viewPendientesList: document.getElementById("view-pendientes-list"),
     realtimeDock: document.getElementById("realtime-dock"),
     dockToggle: document.getElementById("dock-toggle"),
@@ -78,7 +90,7 @@
     sheetDate: document.getElementById("sheet-date"),
     sheetKpiPagado: document.getElementById("sheet-kpi-pagado"),
     sheetKpiPendiente: document.getElementById("sheet-kpi-pendiente"),
-    sheetKpiApartados: document.getElementById("sheet-kpi-apartados"),
+    sheetKpiAdelantos: document.getElementById("sheet-kpi-adelantos"),
     sheetCategoryBars: document.getElementById("sheet-category-bars"),
     clearFilterBtn: document.getElementById("clear-filter-btn"),
     sheetMovementsList: document.getElementById("sheet-movements-list"),
@@ -117,6 +129,7 @@
     els.stateReady.classList.toggle("hidden", view !== "ready");
     els.stateActive.classList.toggle("hidden", view !== "active");
     els.statePaid.classList.toggle("hidden", view !== "paid");
+    els.stateCitaOk.classList.toggle("hidden", view !== "cita");
     if (view !== "active" && state.countdownTimer) {
       clearInterval(state.countdownTimer);
       state.countdownTimer = null;
@@ -149,13 +162,13 @@
   function renderActiveCobro(cobro) {
     state.currentCobro = cobro;
     hideError();
-    switchView("cobrar");
+    switchView("cobravoz");
     els.activeCategory.textContent = cobro.categoria;
-    els.activeTipo.classList.toggle("hidden", cobro.tipo !== "apartado");
-    if (cobro.tipo === "apartado") {
+    els.activeTipo.classList.toggle("hidden", cobro.tipo !== "adelanto");
+    if (cobro.tipo === "adelanto") {
       els.activeTipo.textContent = cobro.cita_fecha
-        ? `Apartado · ${cobro.cita_fecha}`
-        : "Apartado";
+        ? `Adelanto · ${cobro.cita_fecha}`
+        : "Adelanto";
     }
     els.activeAmount.textContent = formatMoney(cobro.amount);
     els.activeConcept.textContent = cobro.concept;
@@ -177,7 +190,7 @@
 
   function renderPaidCobro(cobro) {
     state.currentCobro = cobro;
-    switchView("cobrar");
+    switchView("cobravoz");
     els.paidAmount.textContent = formatMoney(cobro.amount);
     els.paidConcept.textContent = cobro.concept;
     els.paidClient.textContent = cobro.cliente;
@@ -187,6 +200,17 @@
     showHarnessState("paid");
     els.realtimeDock.classList.add("bump");
     setTimeout(() => els.realtimeDock.classList.remove("bump"), 350);
+  }
+
+  function renderCitaScheduled(cita) {
+    hideError();
+    switchView("cobravoz");
+    els.citaOkServicio.textContent = cita.servicio;
+    els.citaOkCliente.textContent = cita.cliente;
+    els.citaOkFecha.textContent = cita.fecha_hora;
+    els.citaOkCat.textContent = cita.categoria;
+    els.citaOkEstado.textContent = cita.estado === "confirmada" ? "Confirmada" : "Agendada";
+    showHarnessState("cita");
   }
 
   function renderCategoryBarsInto(container, porCategoria) {
@@ -227,7 +251,7 @@
       const timeLabel = m.created_at
         ? new Date(m.created_at).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })
         : "";
-      const tipoLabel = m.tipo === "apartado" ? ` · Apartado${m.cita_fecha ? ` (${m.cita_fecha})` : ""}` : "";
+      const tipoLabel = m.tipo === "adelanto" ? ` · Adelanto${m.cita_fecha ? ` (${m.cita_fecha})` : ""}` : "";
       li.innerHTML = `
         <div>
           <div class="movement-title">${m.concept}</div>
@@ -248,15 +272,127 @@
     });
   }
 
+  function citaStatusBadge(cita) {
+    if (cita.estado === "confirmada") {
+      return {
+        cls: "status-pagado",
+        label: cita.adelanto_monto ? `Confirmada · Adelanto ${formatMoney(cita.adelanto_monto)}` : "Confirmada",
+      };
+    }
+    if (cita.estado === "pendiente_adelanto") {
+      return {
+        cls: "status-pendiente",
+        label: cita.adelanto_monto ? `Esperando adelanto ${formatMoney(cita.adelanto_monto)}` : "Esperando adelanto",
+      };
+    }
+    if (cita.estado === "agendada") return { cls: "status-pagado", label: "Agendada" };
+    if (cita.estado === "completada") return { cls: "status-cancelado", label: "Completada" };
+    return { cls: "status-cancelado", label: "Cancelada" };
+  }
+
+  async function updateCitaEstado(citaId, estado) {
+    const resp = await fetch(`/api/citas/${citaId}/estado`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado }),
+    });
+    if (resp.ok) await refreshData();
+  }
+
+  function renderCitasList() {
+    const container = els.viewCitasList;
+    if (!container) return;
+    container.innerHTML = "";
+
+    const items =
+      state.citaFilter === "todas"
+        ? state.citas
+        : state.citas.filter((c) => c.estado === state.citaFilter);
+
+    if (items.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "movement-item";
+      empty.innerHTML = `<span class="movement-sub">Sin citas registradas todavía.</span>`;
+      container.appendChild(empty);
+      return;
+    }
+
+    items.forEach((cita) => {
+      const li = document.createElement("li");
+      li.className = "movement-item";
+      const badge = citaStatusBadge(cita);
+
+      const left = document.createElement("div");
+      left.innerHTML = `
+        <div class="movement-title">${cita.servicio} · ${cita.cliente}</div>
+        <div class="movement-sub">${cita.fecha_hora} · ${cita.categoria}</div>
+      `;
+
+      const right = document.createElement("div");
+      right.className = "movement-right";
+      right.innerHTML = `<span class="status-tag ${badge.cls}">${badge.label}</span>`;
+
+      const actions = document.createElement("div");
+      actions.className = "cita-actions";
+
+      if (cita.estado === "pendiente_adelanto" && cita.cobro_id) {
+        const linkedCobro = state.movimientos.find((m) => m.id === cita.cobro_id && m.estado === "pendiente");
+        if (linkedCobro) {
+          const qrBtn = document.createElement("button");
+          qrBtn.type = "button";
+          qrBtn.className = "mini-btn mini-btn-brand";
+          qrBtn.textContent = "Ver QR";
+          qrBtn.addEventListener("click", () => renderActiveCobro(linkedCobro));
+          actions.appendChild(qrBtn);
+        }
+      }
+
+      if (cita.estado !== "completada" && cita.estado !== "cancelada") {
+        const chargeBtn = document.createElement("button");
+        chargeBtn.type = "button";
+        chargeBtn.className = "mini-btn";
+        chargeBtn.textContent = "Cobrar";
+        chargeBtn.addEventListener("click", () => {
+          switchView("cobravoz");
+          showHarnessState("ready");
+          els.chargeInput.value = `Cobra a ${cita.cliente} por ${cita.servicio} `;
+          updateSendButtonState();
+          els.chargeInput.focus();
+        });
+        actions.appendChild(chargeBtn);
+
+        const doneBtn = document.createElement("button");
+        doneBtn.type = "button";
+        doneBtn.className = "mini-btn";
+        doneBtn.textContent = "Completar";
+        doneBtn.addEventListener("click", () => updateCitaEstado(cita.id, "completada"));
+        actions.appendChild(doneBtn);
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "mini-btn mini-btn-danger";
+        cancelBtn.textContent = "Cancelar";
+        cancelBtn.addEventListener("click", () => updateCitaEstado(cita.id, "cancelada"));
+        actions.appendChild(cancelBtn);
+      }
+
+      right.appendChild(actions);
+      li.appendChild(left);
+      li.appendChild(right);
+      container.appendChild(li);
+    });
+  }
+
   function updateNavBadges(r) {
     const setBadge = (el, count) => {
       if (!el) return;
       el.textContent = String(count);
       el.classList.toggle("hidden", count <= 0);
     };
-    setBadge(els.badgeApartados, r.conteo_apartados);
-    setBadge(els.badgePendientes, r.conteo_pendientes);
-    setBadge(els.mbadgePendientes, r.conteo_pendientes);
+    setBadge(els.badgeCitas, r.conteo_citas || 0);
+    setBadge(els.mbadgeCitas, r.conteo_citas || 0);
+    setBadge(els.badgePendientes, r.conteo_pendientes || 0);
+    setBadge(els.mbadgePendientes, r.conteo_pendientes || 0);
   }
 
   function renderAllPanels() {
@@ -270,10 +406,10 @@
     els.sheetDate.textContent = r.fecha;
     els.kpiPagado.textContent = formatMoney(r.total_pagado);
     els.kpiPendiente.textContent = formatMoney(r.total_pendiente);
-    els.kpiApartados.textContent = String(r.conteo_apartados);
+    els.kpiAdelantos.textContent = String(r.conteo_adelantos);
     els.sheetKpiPagado.textContent = formatMoney(r.total_pagado);
     els.sheetKpiPendiente.textContent = formatMoney(r.total_pendiente);
-    els.sheetKpiApartados.textContent = String(r.conteo_apartados);
+    els.sheetKpiAdelantos.textContent = String(r.conteo_adelantos);
 
     updateNavBadges(r);
     renderCategoryBarsInto(els.viewCategoryBars, r.por_categoria);
@@ -299,25 +435,29 @@
       filteredConceptos,
       `Sin movimientos hoy${state.selectedCategory ? ` en ${state.selectedCategory}` : ""}.`
     );
-    renderMovementsInto(
-      els.viewApartadosList,
-      state.movimientos.filter((m) => m.tipo === "apartado"),
-      "Sin apartados registrados hoy."
-    );
-    renderMovementsInto(
-      els.viewPendientesList,
-      state.movimientos.filter((m) => m.estado === "pendiente"),
-      "No hay cobros pendientes."
-    );
+
+    const pendientesItems =
+      state.pendientesTab === "adelantos"
+        ? state.movimientos.filter((m) => m.tipo === "adelanto")
+        : state.movimientos.filter((m) => m.estado === "pendiente");
+    const pendEmpty =
+      state.pendientesTab === "adelantos"
+        ? "Sin adelantos registrados hoy."
+        : "No hay cobros pendientes.";
+    renderMovementsInto(els.viewPendientesList, pendientesItems, pendEmpty);
+
+    renderCitasList();
   }
 
   async function refreshData() {
-    const [resumenResp, listResp] = await Promise.all([
+    const [resumenResp, listResp, citasResp] = await Promise.all([
       fetch("/api/resumen-dia"),
       fetch("/api/cobros"),
+      fetch("/api/citas"),
     ]);
     if (resumenResp.ok) state.resumen = await resumenResp.json();
     if (listResp.ok) state.movimientos = await listResp.json();
+    if (citasResp.ok) state.citas = await citasResp.json();
     renderAllPanels();
   }
 
@@ -325,11 +465,11 @@
     els.textSubmitBtn.disabled = els.chargeInput.value.trim().length === 0;
   }
 
-  async function submitTextCharge(text) {
+  async function submitOrchestratorText(text) {
     hideError();
     els.textSubmitBtn.disabled = true;
     try {
-      const resp = await fetch("/api/cobros/texto", {
+      const resp = await fetch("/api/orquestar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
@@ -340,11 +480,16 @@
         const msg =
           typeof detail === "object"
             ? `${detail.error_type}: ${detail.message}`
-            : String(detail || "Error al generar QR");
+            : String(detail || "Error al procesar la solicitud");
         showError("Error en API de Pey / CobraVoz", msg);
         return;
       }
-      renderActiveCobro(data);
+
+      if (data.cobro) {
+        renderActiveCobro(data.cobro);
+      } else if (data.cita) {
+        renderCitaScheduled(data.cita);
+      }
       await refreshData();
       els.chargeInput.value = "";
     } catch (err) {
@@ -365,8 +510,6 @@
     const ws = new WebSocket(`${proto}//${location.host}/ws/events`);
     state.eventsWs = ws;
 
-    ws.onopen = () => {};
-
     ws.onmessage = async (event) => {
       try {
         const msg = JSON.parse(event.data);
@@ -381,7 +524,12 @@
             renderPaidCobro(msg.payload);
           }
           await refreshData();
-        } else if (msg.type === "cobro_updated") {
+        } else if (msg.type === "cita_created") {
+          if (!msg.payload.codi_qr_id) {
+            renderCitaScheduled(msg.payload);
+          }
+          await refreshData();
+        } else if (msg.type === "cobro_updated" || msg.type === "cita_updated") {
           await refreshData();
         } else if (msg.type === "pey_error") {
           showError(msg.payload.error_type || "Error Pey", msg.payload.message);
@@ -394,13 +542,13 @@
     };
   }
 
-  // Navigation & Sidebar
+  // Navigation & Filters
   els.sidebarToggle.addEventListener("click", () => {
     els.sidebar.classList.toggle("expanded");
   });
 
   [els.sidebarBrand, els.goHomeBtn].forEach((btn) => {
-    btn.addEventListener("click", () => switchView("cobrar"));
+    btn.addEventListener("click", () => switchView("cobravoz"));
   });
 
   document.querySelectorAll("[data-view]").forEach((btn) => {
@@ -409,20 +557,39 @@
 
   document.querySelectorAll("#conceptos-filters .filter-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
-      const cat = pill.getAttribute("data-cat") || null;
-      state.selectedCategory = cat;
+      state.selectedCategory = pill.getAttribute("data-cat") || null;
       renderAllPanels();
     });
   });
 
-  // Charge form & harness states
+  document.querySelectorAll("#citas-filters .filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      state.citaFilter = pill.getAttribute("data-cita-filter") || "todas";
+      document
+        .querySelectorAll("#citas-filters .filter-pill")
+        .forEach((p) => p.classList.toggle("active", p === pill));
+      renderCitasList();
+    });
+  });
+
+  document.querySelectorAll("#pendientes-filters .filter-pill").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      state.pendientesTab = pill.getAttribute("data-pend-tab") || "por_cobrar";
+      document
+        .querySelectorAll("#pendientes-filters .filter-pill")
+        .forEach((p) => p.classList.toggle("active", p === pill));
+      renderAllPanels();
+    });
+  });
+
+  // Orchestrator & Harness States
   els.chargeInput.addEventListener("input", updateSendButtonState);
   els.errorClose.addEventListener("click", hideError);
 
   els.textForm.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = els.chargeInput.value.trim();
-    if (text) submitTextCharge(text);
+    if (text) submitOrchestratorText(text);
   });
 
   els.cancelChargeBtn.addEventListener("click", async () => {
@@ -437,6 +604,11 @@
   els.nextChargeBtn.addEventListener("click", () => {
     state.currentCobro = null;
     showHarnessState("ready");
+  });
+  els.doneCitaBtn.addEventListener("click", () => showHarnessState("ready"));
+  els.goCitasBtn.addEventListener("click", () => {
+    showHarnessState("ready");
+    switchView("citas");
   });
 
   // Bottom Dock & Sheet
@@ -459,7 +631,7 @@
     renderAllPanels();
   });
 
-  // Gemini Live Mic
+  // CobraVoz Live Mic
   els.micBtn.addEventListener("click", async () => {
     if (window.CobraVoiceClient.isActive()) {
       await window.CobraVoiceClient.stop();
@@ -475,7 +647,7 @@
 
     await window.CobraVoiceClient.start({
       onReady: () => {
-        els.voiceStatus.textContent = "Escuchando… dicta tu cobro";
+        els.voiceStatus.textContent = "Escuchando… dicta un cobro o cita";
       },
       onTranscriptUser: (text) => {
         els.transcriptBox.classList.remove("hidden");
@@ -510,8 +682,8 @@
     if (!els.chargeInput) return;
     const isMobile = window.matchMedia("(max-width: 639px)").matches;
     els.chargeInput.placeholder = isMobile
-      ? "Dicta o escribe tu cobro..."
-      : "Dime qué cobrar (ej. cobra $250 a Ana por tinte)...";
+      ? "Cobra o agenda una cita..."
+      : "Cobra o agenda una cita (ej. cita a Laura sábado 11am, adelanto $100)...";
   }
 
   function setupPwa() {
@@ -538,13 +710,9 @@
       els.installAppBtn.addEventListener("click", async () => {
         if (!deferredInstallPrompt) return;
         deferredInstallPrompt.prompt();
-        const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+        await deferredInstallPrompt.userChoice.catch(() => null);
         deferredInstallPrompt = null;
-        if (choice && choice.outcome === "accepted") {
-          setInstallAvailable(false);
-        } else {
-          setInstallAvailable(false);
-        }
+        setInstallAvailable(false);
       });
     }
   }

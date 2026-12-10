@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import BASE_DIR, Settings, get_settings
+from app.routes.citas import router as citas_router
 from app.routes.cobros import router as cobros_router
 from app.routes.webhooks import router as webhooks_router
 from app.routes.ws import router as ws_router
@@ -39,6 +40,7 @@ def create_app(
     app.state.hub = RealtimeHub()
 
     app.include_router(cobros_router)
+    app.include_router(citas_router)
     app.include_router(webhooks_router)
     app.include_router(ws_router)
 

@@ -73,7 +73,7 @@ window.CobraVoiceClient = (() => {
       if (audioCtx.state === "suspended") {
         await audioCtx.resume();
       }
-      await audioCtx.audioWorklet.addModule("/static/audio-processor.js?v=7");
+      await audioCtx.audioWorklet.addModule("/static/audio-processor.js?v=8");
     } catch (err) {
       await stop();
       handlers.onError(formatMicError(err));

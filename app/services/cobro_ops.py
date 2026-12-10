@@ -1,10 +1,11 @@
-"""Shared orchestration for creating charges and broadcasting updates."""
+"""Shared orchestration for creating charges, scheduling appointments, and broadcasting updates."""
 
 from __future__ import annotations
 
 import uuid
+from typing import Optional
 
-from app.models import CobroCreate, CobroRecord
+from app.models import CitaCreate, CitaRecord, CobroCreate, CobroRecord
 from app.services.db import CobroRepository, utc_now_iso
 from app.services.parser import classify_category
 from app.services.pey import PeyClient
@@ -35,6 +36,7 @@ async def execute_create_cobro(
         categoria=categoria,
         tipo=payload.tipo,
         cita_fecha=payload.cita_fecha,
+        cita_id=payload.cita_id,
         estado="pendiente",
         expiration=qr_result.expiration,
         qr_image_data_url=qr_result.qr_image_data_url,
@@ -47,3 +49,63 @@ async def execute_create_cobro(
     await hub.broadcast_ui("cobro_created", record.model_dump())
     await hub.broadcast_ui("resumen_updated", resumen.model_dump())
     return record
+
+
+async def execute_schedule_cita(
+    payload: CitaCreate,
+    pey_client: PeyClient,
+    repo: CobroRepository,
+    hub: RealtimeHub,
+) -> tuple[CitaRecord, Optional[CobroRecord]]:
+    """Schedule an appointment and optionally generate a CoDi advance-payment QR."""
+    cita_id = str(uuid.uuid4())
+    categoria = payload.categoria or classify_category(payload.servicio)
+    cobro_record: Optional[CobroRecord] = None
+
+    if payload.adelanto_monto is not None and payload.adelanto_monto > 0:
+        qr_result = await pey_client.create_codi_qr(
+            amount=payload.adelanto_monto,
+            concept=f"Adelanto: {payload.servicio}"[:40],
+            expiration=payload.expiration,
+        )
+        cobro_record = CobroRecord(
+            id=str(uuid.uuid4()),
+            codi_qr_id=qr_result.codi_qr_id,
+            num_ref=qr_result.num_ref,
+            amount=round(payload.adelanto_monto, 2),
+            concept=f"Adelanto: {payload.servicio}"[:120],
+            cliente=payload.cliente,
+            categoria=categoria,
+            tipo="adelanto",
+            cita_fecha=payload.fecha_hora,
+            cita_id=cita_id,
+            estado="pendiente",
+            expiration=qr_result.expiration,
+            qr_image_data_url=qr_result.qr_image_data_url,
+            qr_raw=qr_result.qr_raw,
+            created_at=utc_now_iso(),
+        )
+        repo.create_cobro(cobro_record)
+
+    cita = CitaRecord(
+        id=cita_id,
+        cliente=payload.cliente,
+        servicio=payload.servicio,
+        categoria=categoria,
+        fecha_hora=payload.fecha_hora,
+        estado="pendiente_adelanto" if cobro_record is not None else "agendada",
+        adelanto_monto=round(payload.adelanto_monto, 2) if payload.adelanto_monto else None,
+        adelanto_pagado=False,
+        cobro_id=cobro_record.id if cobro_record else None,
+        codi_qr_id=cobro_record.codi_qr_id if cobro_record else None,
+        notas=payload.notas,
+        created_at=utc_now_iso(),
+    )
+    repo.create_cita(cita)
+
+    resumen = repo.get_resumen_dia()
+    await hub.broadcast_ui("cita_created", cita.model_dump())
+    if cobro_record is not None:
+        await hub.broadcast_ui("cobro_created", cobro_record.model_dump())
+    await hub.broadcast_ui("resumen_updated", resumen.model_dump())
+    return cita, cobro_record

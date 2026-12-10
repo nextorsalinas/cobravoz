@@ -82,13 +82,22 @@ async def _handle_pey_webhook(request: Request) -> dict[str, object]:
     )
 
     if newly_paid:
+        confirmed_cita = repo.confirm_cita_by_qr_id(codi_qr_id)
         resumen = repo.get_resumen_dia()
         await hub.broadcast_ui("cobro_paid", record.model_dump())
+        if confirmed_cita is not None:
+            await hub.broadcast_ui("cita_updated", confirmed_cita.model_dump())
         await hub.broadcast_ui("resumen_updated", resumen.model_dump())
-        await hub.announce_to_voice(
-            f"Pago CoDi recibido de {record.cliente} por ${record.amount:,.2f} pesos "
-            f"por {record.concept} (categoría {record.categoria})."
-        )
+        if confirmed_cita is not None:
+            await hub.announce_to_voice(
+                f"Pago CoDi recibido de {record.cliente} por ${record.amount:,.2f} pesos. "
+                f"La cita de {confirmed_cita.servicio} para {confirmed_cita.fecha_hora} quedó confirmada."
+            )
+        else:
+            await hub.announce_to_voice(
+                f"Pago CoDi recibido de {record.cliente} por ${record.amount:,.2f} pesos "
+                f"por {record.concept} (categoría {record.categoria})."
+            )
 
     return {
         "received": True,
