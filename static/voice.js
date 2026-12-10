@@ -1,5 +1,5 @@
 /**
- * Gemini Live bidirectional audio client for CobraVoz.
+ * CobraVoz bidirectional audio client.
  */
 window.CobraVoiceClient = (() => {
   let ws = null;
@@ -32,6 +32,33 @@ window.CobraVoiceClient = (() => {
     nextPlayTime += buffer.duration;
   }
 
+  function formatMicError(err) {
+    const name = err && err.name ? err.name : "";
+    if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+      return (
+        "El navegador bloqueó el micrófono. Si la estás abriendo dentro del visor integrado del editor, " +
+        "ábrela directamente en Chrome o Edge y habilita Micrófono → Permitir en el candado junto a la URL."
+      );
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      return "No se detectó ningún micrófono conectado en este equipo.";
+    }
+    return "No se pudo abrir el micrófono: " + (err && err.message ? err.message : err);
+  }
+
+  async function requestMicStream() {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (err) {
+      if (err && (err.name === "OverconstrainedError" || err.name === "ConstraintNotSatisfiedError")) {
+        return await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      throw err;
+    }
+  }
+
   async function start(handlers) {
     if (active) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -40,14 +67,16 @@ window.CobraVoiceClient = (() => {
     }
 
     try {
+      // Request mic permission immediately on the user gesture before creating AudioContext.
+      mediaStream = await requestMicStream();
       audioCtx = new AudioContext({ sampleRate: 16000 });
-      await audioCtx.audioWorklet.addModule("/static/audio-processor.js?v=4");
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, sampleRate: 16000, echoCancellation: true, noiseSuppression: true },
-      });
+      if (audioCtx.state === "suspended") {
+        await audioCtx.resume();
+      }
+      await audioCtx.audioWorklet.addModule("/static/audio-processor.js?v=7");
     } catch (err) {
       await stop();
-      handlers.onError("No se pudo abrir el micrófono: " + (err.message || err));
+      handlers.onError(formatMicError(err));
       return;
     }
 

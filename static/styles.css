@@ -85,7 +85,7 @@ html, body {
 }
 
 .splash-track {
-  width: 144px;
+  width: 180px;
   height: 3px;
   border-radius: 999px;
   background: rgba(14, 165, 233, 0.16);
@@ -93,29 +93,35 @@ html, body {
 }
 
 .splash-bar {
-  width: 65%;
+  width: 0%;
   height: 100%;
   border-radius: 999px;
   background: var(--brand);
-  animation: splash-slide 0.55s ease-out forwards;
+  animation: splash-fill 2.9s ease-in-out forwards;
 }
 
-@keyframes splash-slide {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(55%); }
+@keyframes splash-fill {
+  from { width: 0%; }
+  to { width: 100%; }
 }
 
 /* Wordmark */
 .wordmark {
   font-family: var(--font-display);
-  font-size: 1.28rem;
+  font-size: 1.55rem;
   letter-spacing: -0.03em;
   display: inline-flex;
   align-items: baseline;
 }
 
+@media (min-width: 768px) {
+  .wordmark {
+    font-size: 1.68rem;
+  }
+}
+
 .wordmark-lg {
-  font-size: 1.65rem;
+  font-size: 2.3rem;
 }
 
 .wordmark-emerald {
@@ -405,9 +411,15 @@ html, body {
 .header-name {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 0.9rem;
+  font-size: 1.02rem;
   line-height: 1.15;
   color: var(--slate-900);
+}
+
+@media (min-width: 768px) {
+  .header-name {
+    font-size: 1.08rem;
+  }
 }
 
 .header-sub {
@@ -441,6 +453,43 @@ html, body {
 
 .wordmark-btn:hover {
   background: var(--slate-50);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 767px) {
+  .header-left.show-install .header-name {
+    display: none;
+  }
+}
+
+.install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--brand-200);
+  background: var(--brand-50);
+  color: var(--brand);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.install-btn:hover {
+  background: #e0f2fe;
+}
+
+.install-btn:active {
+  transform: scale(0.96);
 }
 
 /* Canvas */

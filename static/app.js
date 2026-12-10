@@ -18,7 +18,9 @@
     sidebar: document.getElementById("sidebar"),
     sidebarToggle: document.getElementById("sidebar-toggle"),
     sidebarBrand: document.getElementById("sidebar-brand"),
+    headerLeft: document.getElementById("header-left"),
     goHomeBtn: document.getElementById("go-home-btn"),
+    installAppBtn: document.getElementById("install-app-btn"),
     errorBanner: document.getElementById("error-banner"),
     errorTitle: document.getElementById("error-title"),
     errorMessage: document.getElementById("error-message"),
@@ -468,7 +470,7 @@
 
     hideError();
     els.micBtn.classList.add("listening");
-    els.voiceStatus.textContent = "Conectando con Gemini Live…";
+    els.voiceStatus.textContent = "Conectando con CobraVoz…";
     els.voiceStatus.classList.remove("hidden");
 
     await window.CobraVoiceClient.start({
@@ -484,7 +486,7 @@
         els.transcriptAi.textContent = `CobraVoz: ${text}`;
       },
       onError: (msg) => {
-        showError("Voz (Gemini Live)", msg);
+        showError("Voz (CobraVoz)", msg);
       },
       onStopped: () => {
         els.micBtn.classList.remove("listening");
@@ -493,13 +495,70 @@
     });
   });
 
+  let deferredInstallPrompt = null;
+
+  function setInstallAvailable(available) {
+    if (els.installAppBtn) {
+      els.installAppBtn.classList.toggle("hidden", !available);
+    }
+    if (els.headerLeft) {
+      els.headerLeft.classList.toggle("show-install", available);
+    }
+  }
+
+  function syncPlaceholder() {
+    if (!els.chargeInput) return;
+    const isMobile = window.matchMedia("(max-width: 639px)").matches;
+    els.chargeInput.placeholder = isMobile
+      ? "Dicta o escribe tu cobro..."
+      : "Dime qué cobrar (ej. cobra $250 a Ana por tinte)...";
+  }
+
+  function setupPwa() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    const isInstalled =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+    if (isInstalled) {
+      setInstallAvailable(false);
+      return;
+    }
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      setInstallAvailable(true);
+    });
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      setInstallAvailable(false);
+    });
+    if (els.installAppBtn) {
+      els.installAppBtn.addEventListener("click", async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+        deferredInstallPrompt = null;
+        if (choice && choice.outcome === "accepted") {
+          setInstallAvailable(false);
+        } else {
+          setInstallAvailable(false);
+        }
+      });
+    }
+  }
+
   async function init() {
+    syncPlaceholder();
+    window.matchMedia("(max-width: 639px)").addEventListener("change", syncPlaceholder);
+    setupPwa();
     setTimeout(() => {
       if (els.splash) {
         els.splash.classList.add("fade-out");
         setTimeout(() => els.splash.remove(), 260);
       }
-    }, 380);
+    }, 3000);
 
     await refreshData();
     connectEventsWs();

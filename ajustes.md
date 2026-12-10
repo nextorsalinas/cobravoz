@@ -93,11 +93,11 @@ La dueña no necesita dictar la categoría; Gemini Live clasifica automáticamen
 ## 4. Roadmap y nuevas funcionalidades
 
 ### P0 — MVP obligatorio para entregar el 15 de diciembre
-- [ ] Habilitar CoDi en la API key en `portal.pey.mx/finance/codi` y repetir prueba controlada de `$0.01`.
+- [x] Habilitar CoDi en la API key en `portal.pey.mx/finance/codi` y repetir prueba controlada de `$0.01` *(Verificado 2026-12-09 vía Cloud Run: HTTP 200, `codi_qr_id: 35e02bc5e2`, `num_ref: 00003`, QR Banxico renderizado y guardado en Firestore)*.
 - [ ] Obtener y configurar `PEY_WEBHOOK_SECRET` para validar el header `webhook-signature`.
 - [x] Configurar **Cloud Firestore** en el proyecto GCP `cobravoz-2026` (`us-central1`, `FIRESTORE_NATIVE`) + habilitar APIs (`run`, `firestore`, `cloudbuild`, `artifactregistry`) y definir esquema de `cobros` (`id`, `codi_qr_id`, `num_ref`, `cliente`, `concepto`, `categoria`, `monto`, `tipo`, `cita_fecha`, `estado`, `transaction_id`, `paid_at`, `created_at`).
 - [x] Backend FastAPI: `POST /api/cobros`, `POST /api/cobros/texto`, `GET /api/cobros`, `GET /api/resumen-dia`, `POST /webhooks/pey` y canal en tiempo real (`/ws/events`).
-- [x] Integración **Gemini Live** (`/ws/voice`, micrófono bidireccional + tool calling `crear_cobro` y `consultar_resumen` + anuncio hablado cuando llega el webhook). *(Falta agregar `GEMINI_API_KEY` en `.env` para pruebas en vivo.)*
+- [x] Integración **Gemini Live** (`/ws/voice`, micrófono bidireccional + tool calling `crear_cobro` y `consultar_resumen` + anuncio hablado cuando llega el webhook, con soporte Vertex AI ADC activo en Cloud Run).
 - [x] UI Harness de mostrador: pantalla principal con 3 estados (listo / QR CoDi grande / pagado), fallback de entrada por texto, dock inferior en tiempo real con botón de privacidad (`👁`) y Bottom Sheet con ingresos, conceptos y desglose por categorías.
 - [x] Despliegue público en **GCP Cloud Run** (`us-central1`, HTTPS requerido por Pey para webhooks y por el navegador para micrófono):
   - Demo pública: `https://cobravoz-5xu652u6ya-uc.a.run.app` (alias regional: `https://cobravoz-117608184519.us-central1.run.app`)

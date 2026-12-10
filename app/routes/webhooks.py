@@ -23,8 +23,7 @@ def _format_paid_at(raw_date: object) -> str:
     return utc_now_iso()
 
 
-@router.post("/pey")
-async def pey_webhook(request: Request) -> dict[str, object]:
+async def _handle_pey_webhook(request: Request) -> dict[str, object]:
     """Receive and process Pey CoDi payment webhooks idempotently."""
     settings = request.app.state.settings
     repo = request.app.state.repo
@@ -38,17 +37,29 @@ async def pey_webhook(request: Request) -> dict[str, object]:
         raise HTTPException(status_code=401, detail="Firma webhook-signature inválida")
 
     try:
-        event = json.loads(raw_body.decode("utf-8"))
+        parsed = json.loads(raw_body.decode("utf-8"))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Payload JSON inválido") from exc
 
-    event_type = str(event.get("type") or "")
-    if event_type != "codi.qr.payment_received":
-        return {"received": True, "ignored": True, "type": event_type}
+    event = parsed.get("data", parsed) if isinstance(parsed, dict) and isinstance(parsed.get("data"), dict) else parsed
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=400, detail="Payload JSON inválido")
 
-    codi_qr_id = str(event.get("codiQrId") or "")
-    transaction_id = str(event.get("transactionId") or "")
-    paid_at = _format_paid_at(event.get("datePaid"))
+    event_type = str(event.get("type") or parsed.get("type") or "")
+    codi_qr_id = str(event.get("codiQrId") or event.get("codi_qr_id") or "")
+    transaction_id = str(event.get("transactionId") or event.get("transaction_id") or "")
+    paid_at = _format_paid_at(event.get("datePaid") or event.get("date_paid"))
+
+    logger.info(
+        "Pey webhook received: path=%s type=%s codiQrId=%s transactionId=%s",
+        request.url.path,
+        event_type,
+        codi_qr_id,
+        transaction_id,
+    )
+
+    if event_type and event_type != "codi.qr.payment_received":
+        return {"received": True, "ignored": True, "type": event_type}
 
     if not codi_qr_id:
         raise HTTPException(status_code=400, detail="Falta codiQrId en el webhook")
@@ -61,6 +72,14 @@ async def pey_webhook(request: Request) -> dict[str, object]:
     if record is None:
         logger.warning("Webhook received for unknown codiQrId=%s", codi_qr_id)
         return {"received": True, "matched": False, "codiQrId": codi_qr_id}
+
+    logger.info(
+        "Pey webhook matched: cobro_id=%s codiQrId=%s newly_paid=%s estado=%s",
+        record.id,
+        codi_qr_id,
+        newly_paid,
+        record.estado,
+    )
 
     if newly_paid:
         resumen = repo.get_resumen_dia()
@@ -78,3 +97,15 @@ async def pey_webhook(request: Request) -> dict[str, object]:
         "cobro_id": record.id,
         "estado": record.estado,
     }
+
+
+@router.post("/pey")
+async def pey_webhook(request: Request) -> dict[str, object]:
+    """Primary Pey webhook endpoint (/webhooks/pey)."""
+    return await _handle_pey_webhook(request)
+
+
+@router.post("")
+async def pey_webhook_root(request: Request) -> dict[str, object]:
+    """Alias webhook endpoint (/webhooks) in case /pey is omitted in Pey portal."""
+    return await _handle_pey_webhook(request)

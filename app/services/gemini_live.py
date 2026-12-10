@@ -103,7 +103,7 @@ async def run_gemini_live_bridge(
         await websocket.send_json(
             {
                 "type": "voice_unavailable",
-                "message": "Falta GEMINI_API_KEY o configuración de Vertex AI para activar Gemini Live. Puedes usar la barra de texto.",
+                "message": "Falta GEMINI_API_KEY o configuración de Vertex AI para activar la voz de CobraVoz. Puedes usar la barra de texto.",
             }
         )
         await websocket.close(code=1000)

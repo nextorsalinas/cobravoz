@@ -191,3 +191,65 @@ def test_end_to_end_charge_and_idempotent_webhook() -> None:
     assert capilar["total"] == 250.0
     assert capilar["conteo"] == 1
     assert capilar["porcentaje"] == 100.0
+
+
+def test_webhook_root_alias_and_wrapped_payload() -> None:
+    secret = "whsec_alias"
+    settings = _test_settings(webhook_secret=secret)
+    app = create_app(
+        settings=settings,
+        repo=CobroRepository(settings, force_memory=True),
+        pey_client=PeyClient(settings, transport=_mock_pey_transport()),
+    )
+    client = TestClient(app)
+
+    created = client.post("/api/cobros/texto", json={"text": "Cobra $180 a Luis por corte"}).json()
+    payload = json.dumps(
+        {
+            "type": "codi.qr.payment_received",
+            "data": {
+                "codiQrId": created["codi_qr_id"],
+                "transactionId": "01TXNALIAS",
+                "datePaid": 1790724818,
+            },
+        }
+    ).encode("utf-8")
+    sig = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+    resp = client.post(
+        "/webhooks",
+        content=payload,
+        headers={"webhook-signature": f"v1,{sig}", "Content-Type": "application/json"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["newly_paid"] is True
+    assert resp.json()["estado"] == "pagado"
+
+
+def test_pwa_manifest_and_service_worker() -> None:
+    settings = _test_settings()
+    app = create_app(
+        settings=settings,
+        repo=CobroRepository(settings, force_memory=True),
+        pey_client=PeyClient(settings, transport=_mock_pey_transport()),
+    )
+    client = TestClient(app)
+
+    manifest_resp = client.get("/manifest.webmanifest")
+    assert manifest_resp.status_code == 200
+    manifest = manifest_resp.json()
+    assert manifest["short_name"] == "CobraVoz"
+    assert manifest["display"] == "standalone"
+    assert manifest["theme_color"] == "#0ea5e9"
+    assert len(manifest["icons"]) == 2
+
+    sw_resp = client.get("/sw.js")
+    assert sw_resp.status_code == 200
+    assert sw_resp.headers.get("service-worker-allowed") == "/"
+
+    for icon_path in ("/static/icons/icon-192.png", "/static/icons/icon-512.png", "/static/icons/apple-touch-icon.png"):
+        icon_resp = client.get(icon_path)
+        assert icon_resp.status_code == 200
+        assert icon_resp.content[:4] == b"\x89PNG"
+
+

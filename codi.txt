@@ -48,3 +48,9 @@ Autenticación: Bearer token válido (la API key fue aceptada por el gateway de 
    - HTTP 400 Bad Request
    - Respuesta: {"error": {"message": "API key does not have CoDi enabled", "type": "INVALID_STATE", "requestId": "IGQcciIsIAMEa0w="}}
    - Acción requerida: habilitar CoDi para esta API key (o completar la activación de CoDi / cuenta bancaria vinculada) en https://portal.pey.mx/finance/codi y repetir la prueba controlada de $0.01 MXN para capturar el esquema real de respuesta 200/201.
+
+3) Prueba real exitosa vía CobraVoz Cloud Run ($0.01 MXN - 2026-12-09 / 2026-12-10 UTC)
+   - Endpoint llamado: POST https://cobravoz-5xu652u6ya-uc.a.run.app/api/cobros -> POST https://api.pey.mx/codi/qr
+   - HTTP 200 OK
+   - codi_qr_id devuelto: "35e02bc5e2", num_ref: "00003", expiration: 600
+   - qr_raw: JSON CoDi Banxico de 494 caracteres (prefijo '{"TYP":20,"v":{"DEV":"294427195143563280...') renderizado a PNG data-URI (4470 bytes) por app/services/pey.py y persistido en Cloud Firestore.
