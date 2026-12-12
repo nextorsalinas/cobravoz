@@ -5,8 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
+from app.config import Settings, get_settings
 from app.models import CitaCreate, CitaRecord, CobroCreate, CobroRecord
 from app.services.db import CobroRepository, utc_now_iso
+from app.services.guardrails import find_recent_duplicate_pending, validate_amount
 from app.services.parser import classify_category
 from app.services.pey import PeyClient
 from app.services.realtime import RealtimeHub
@@ -17,20 +19,36 @@ async def execute_create_cobro(
     pey_client: PeyClient,
     repo: CobroRepository,
     hub: RealtimeHub,
+    settings: Optional[Settings] = None,
 ) -> CobroRecord:
-    """Create a CoDi QR via Pey, persist it, and broadcast to the live UI."""
+    """Create a CoDi QR via Pey (with amount cap & deduplication), persist, and broadcast."""
+    resolved = settings or get_settings()
+    validated_amount = validate_amount(payload.amount, resolved.max_charge_amount)
+    categoria = payload.categoria or classify_category(payload.concept)
+
+    duplicate = find_recent_duplicate_pending(
+        repo=repo,
+        amount=validated_amount,
+        cliente=payload.cliente,
+        concept=payload.concept,
+        tipo=payload.tipo,
+        window_seconds=resolved.dedup_window_seconds,
+    )
+    if duplicate is not None:
+        await hub.broadcast_ui("cobro_created", duplicate.model_dump())
+        return duplicate
+
     qr_result = await pey_client.create_codi_qr(
-        amount=payload.amount,
+        amount=validated_amount,
         concept=payload.concept,
         expiration=payload.expiration,
         num_ref=payload.num_ref,
     )
-    categoria = payload.categoria or classify_category(payload.concept)
     record = CobroRecord(
         id=str(uuid.uuid4()),
         codi_qr_id=qr_result.codi_qr_id,
         num_ref=qr_result.num_ref,
-        amount=round(payload.amount, 2),
+        amount=validated_amount,
         concept=payload.concept,
         cliente=payload.cliente,
         categoria=categoria,
@@ -56,15 +74,20 @@ async def execute_schedule_cita(
     pey_client: PeyClient,
     repo: CobroRepository,
     hub: RealtimeHub,
+    settings: Optional[Settings] = None,
 ) -> tuple[CitaRecord, Optional[CobroRecord]]:
     """Schedule an appointment and optionally generate a CoDi advance-payment QR."""
+    resolved = settings or get_settings()
     cita_id = str(uuid.uuid4())
     categoria = payload.categoria or classify_category(payload.servicio)
     cobro_record: Optional[CobroRecord] = None
 
     if payload.adelanto_monto is not None and payload.adelanto_monto > 0:
+        validated_adelanto = validate_amount(
+            payload.adelanto_monto, resolved.max_charge_amount
+        )
         qr_result = await pey_client.create_codi_qr(
-            amount=payload.adelanto_monto,
+            amount=validated_adelanto,
             concept=f"Adelanto: {payload.servicio}"[:40],
             expiration=payload.expiration,
         )
@@ -72,7 +95,7 @@ async def execute_schedule_cita(
             id=str(uuid.uuid4()),
             codi_qr_id=qr_result.codi_qr_id,
             num_ref=qr_result.num_ref,
-            amount=round(payload.adelanto_monto, 2),
+            amount=validated_adelanto,
             concept=f"Adelanto: {payload.servicio}"[:120],
             cliente=payload.cliente,
             categoria=categoria,
@@ -94,7 +117,9 @@ async def execute_schedule_cita(
         categoria=categoria,
         fecha_hora=payload.fecha_hora,
         estado="pendiente_adelanto" if cobro_record is not None else "agendada",
-        adelanto_monto=round(payload.adelanto_monto, 2) if payload.adelanto_monto else None,
+        adelanto_monto=(
+            round(payload.adelanto_monto, 2) if payload.adelanto_monto else None
+        ),
         adelanto_pagado=False,
         cobro_id=cobro_record.id if cobro_record else None,
         codi_qr_id=cobro_record.codi_qr_id if cobro_record else None,

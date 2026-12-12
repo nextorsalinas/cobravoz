@@ -102,6 +102,13 @@ La dueña no necesita dictar la categoría; Gemini Live clasifica automáticamen
 - [x] Despliegue público en **GCP Cloud Run** (`us-central1`, HTTPS requerido por Pey para webhooks y por el navegador para micrófono):
   - Demo pública: `https://cobravoz-5xu652u6ya-uc.a.run.app` (alias regional: `https://cobravoz-117608184519.us-central1.run.app`)
   - Webhook Pey: `https://cobravoz-5xu652u6ya-uc.a.run.app/webhooks/pey`
+- [x] **Guardrails financieros y Evals (`app/services/guardrails.py`, `tests/test_evals.py`):**
+  - Tope máximo de `$2,000.00 MXN` por cobro/adelanto (`MAX_CHARGE_AMOUNT=2000`).
+  - Anti-duplicado de `30 s` para cobros idénticos pendientes (`DEDUP_WINDOW_SECONDS=30`).
+  - Rate limit por IP (`15` operaciones/min, HTTP `429`).
+  - Bloqueo de *prompt injection*, montos negativos/faltantes y solicitudes fuera de alcance.
+  - Suite automatizada de evals con 40 pruebas en verde (`tests/test_app.py` + `tests/test_evals.py`).
+- [x] **Orquestador unificado (`CobraVoz` + `Citas` + `Pendientes/Adelantos`) y PWA instalable (`manifest.webmanifest`, `sw.js`).**
 
 ### P1 — Diferenciadores de alto impacto (ideales para el demo si da tiempo)
 - [ ] **Consulta de corte de caja por voz:** Preguntar *"¿cuánto llevo cobrado hoy?"* o *"¿cuánto va de uñas?"* y que Gemini Live consulte el tool `consultar_resumen` y responda hablado.

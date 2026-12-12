@@ -103,7 +103,12 @@ CATEGORY_KEYWORDS: tuple[tuple[CategoryType, tuple[str, ...]], ...] = (
 )
 
 _AMOUNT_RE = re.compile(r"\$\s*(\d{1,6}(?:[.,]\d{1,2})?)|\b(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:pesos|mxn)?\b", re.IGNORECASE)
-_STRICT_AMOUNT_RE = re.compile(r"\$\s*(\d{1,6}(?:[.,]\d{1,2})?)|\b(\d{1,6}(?:[.,]\d{1,2})?)\s+(?:pesos|mxn|de\s+(?:adelanto|apartado|anticipo))|\b(?:cobra|cóbrale|cobrale|cobrar|adelanto\s+de|apartado\s+de|anticipo\s+de)\s+\$?\s*(\d{1,6}(?:[.,]\d{1,2})?)", re.IGNORECASE)
+_STRICT_AMOUNT_RE = re.compile(
+    r"\$\s*(\d{1,6}(?:[.,]\d{1,2})?)"
+    r"|\b(\d{1,6}(?:[.,]\d{1,2})?)\s+(?:pesos|mxn|de\s+(?:adelanto|apartado|anticipo))"
+    r"|\b(?:cobra|cóbrale|cobrale|cobrar|adelanto\s+de|apartado\s+de|anticipo\s+de|con)\s+\$?\s*(\d{1,6}(?:[.,]\d{1,2})?)(?!\s*(?:am|pm|a\.m\.|p\.m\.|hrs|horas|:|\s*de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)))",
+    re.IGNORECASE,
+)
 _CLIENT_RE = re.compile(
     r"\ba\s+([A-ZÁÉÍÓÚÑa-záéíóúñ]+"
     r"(?:\s+(?!por\b|de\b|para\b|el\b|en\b|con\b|este\b|mañana\b|hoy\b)[A-ZÁÉÍÓÚÑa-záéíóúñ]+)?)"
@@ -118,8 +123,14 @@ _DATE_TIME_RE = re.compile(
     r"(?:\s+(?:a\s+las\s+)?(\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.|hrs|horas)?))?",
     re.IGNORECASE,
 )
-_CONCEPT_POR_PARA_RE = re.compile(r"\b(?:por|para)\s+([a-záéíóúñ\s]+?)(?=\s+(?:con|el|mañana|hoy|para|a\s+las|$))", re.IGNORECASE)
-_CITA_KEYWORDS_RE = re.compile(r"\b(cita|agenda|agendar|reserva|reservar)\b", re.IGNORECASE)
+_CONCEPT_POR_PARA_RE = re.compile(
+    r"\b(?:por|para)\s+([a-záéíóúñ\s]+?)(?=\s+(?:con|el|mañana|hoy|para|a\s+las|$))",
+    re.IGNORECASE,
+)
+_CITA_KEYWORDS_RE = re.compile(
+    r"\b(cita|agenda|agendar|agéndame|agendame|ponle\s+cita|apártale|apartale|reserva|reservar)\b",
+    re.IGNORECASE,
+)
 _ADELANTO_KEYWORDS_RE = re.compile(r"\b(adelanto|apartado|aparta|anticipo)\b", re.IGNORECASE)
 
 
@@ -147,6 +158,9 @@ def classify_category(text: str) -> CategoryType:
 
 
 def _extract_amount(text: str) -> Optional[float]:
+    if re.search(r"(?:^|\s)-\s*\$?\s*\d", text):
+        raise ValueError("El monto debe ser mayor a 0.")
+
     match = _STRICT_AMOUNT_RE.search(text)
     if match:
         raw = next((g for g in match.groups() if g is not None), None)
@@ -187,7 +201,7 @@ def parse_with_rules(text: str) -> ParsedCobro:
     cliente = client_match.group(1).strip().title() if client_match else "Clienta"
 
     concept = ""
-    por_match = re.search(r"\bpor\s+(.+)$", cleaned, re.IGNORECASE)
+    por_match = re.search(r"\b(?:por|de)\s+(?!(?:adelanto|apartado|anticipo)\b)(.+)$", cleaned, re.IGNORECASE)
     if por_match:
         concept = por_match.group(1).strip()
         if fecha_hora:

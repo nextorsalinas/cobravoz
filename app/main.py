@@ -15,6 +15,7 @@ from app.routes.cobros import router as cobros_router
 from app.routes.webhooks import router as webhooks_router
 from app.routes.ws import router as ws_router
 from app.services.db import CobroRepository
+from app.services.guardrails import RateLimiter
 from app.services.pey import PeyClient
 from app.services.realtime import RealtimeHub
 
@@ -38,6 +39,7 @@ def create_app(
     app.state.repo = repo or CobroRepository(resolved_settings)
     app.state.pey_client = pey_client or PeyClient(resolved_settings)
     app.state.hub = RealtimeHub()
+    app.state.rate_limiter = RateLimiter(max_requests=resolved_settings.rate_limit_per_minute)
 
     app.include_router(cobros_router)
     app.include_router(citas_router)

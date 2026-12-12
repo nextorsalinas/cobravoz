@@ -36,6 +36,9 @@ class Settings:
     firestore_citas_collection: str = "citas"
     gemini_use_vertexai: bool = False
     gcp_location: str = "us-central1"
+    max_charge_amount: float = 2000.0
+    rate_limit_per_minute: int = 15
+    dedup_window_seconds: int = 30
 
     @property
     def gemini_configured(self) -> bool:
@@ -78,4 +81,7 @@ def get_settings() -> Settings:
         firestore_citas_collection=os.getenv("FIRESTORE_CITAS_COLLECTION", "citas").strip() or "citas",
         gemini_use_vertexai=os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").strip().lower() in {"1", "true", "yes"},
         gcp_location=os.getenv("GCP_LOCATION", "us-central1").strip() or "us-central1",
+        max_charge_amount=float(os.getenv("MAX_CHARGE_AMOUNT", "2000").strip() or "2000"),
+        rate_limit_per_minute=int(os.getenv("RATE_LIMIT_PER_MINUTE", "15").strip() or "15"),
+        dedup_window_seconds=int(os.getenv("DEDUP_WINDOW_SECONDS", "30").strip() or "30"),
     )

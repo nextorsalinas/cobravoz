@@ -15,10 +15,22 @@ from app.models import (
     OrchestratorResult,
 )
 from app.services.cobro_ops import execute_create_cobro, execute_schedule_cita
+from app.services.guardrails import (
+    GuardrailViolation,
+    get_client_ip,
+    validate_instruction_text,
+)
 from app.services.parser import parse_orchestrator_instruction
 from app.services.pey import PeyAPIError
 
 router = APIRouter(prefix="/api", tags=["citas", "orquestador"])
+
+
+def _raise_guardrail(exc: GuardrailViolation) -> None:
+    raise HTTPException(
+        status_code=exc.status_code,
+        detail={"error_type": exc.code, "message": exc.message},
+    ) from exc
 
 
 @router.get("/citas", response_model=list[CitaRecord])
@@ -34,12 +46,16 @@ async def list_citas(
 async def create_cita(body: CitaCreate, request: Request) -> OrchestratorResult:
     """Schedule an appointment directly and optionally generate an advance-payment QR."""
     try:
+        request.app.state.rate_limiter.check(get_client_ip(request))
         cita, cobro = await execute_schedule_cita(
             payload=body,
             pey_client=request.app.state.pey_client,
             repo=request.app.state.repo,
             hub=request.app.state.hub,
+            settings=request.app.state.settings,
         )
+    except GuardrailViolation as exc:
+        _raise_guardrail(exc)
     except PeyAPIError as exc:
         raise HTTPException(
             status_code=exc.status_code if 400 <= exc.status_code < 600 else 502,
@@ -90,7 +106,11 @@ async def orquestar_texto(body: CobroTextRequest, request: Request) -> Orchestra
     hub = request.app.state.hub
 
     try:
-        parsed = await parse_orchestrator_instruction(body.text, settings)
+        request.app.state.rate_limiter.check(get_client_ip(request))
+        clean_text = validate_instruction_text(body.text)
+        parsed = await parse_orchestrator_instruction(clean_text, settings)
+    except GuardrailViolation as exc:
+        _raise_guardrail(exc)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -104,7 +124,9 @@ async def orquestar_texto(body: CobroTextRequest, request: Request) -> Orchestra
                 adelanto_monto=parsed.amount if parsed.intent == "cita_con_adelanto" else None,
                 expiration=body.expiration,
             )
-            cita, cobro = await execute_schedule_cita(cita_payload, pey_client, repo, hub)
+            cita, cobro = await execute_schedule_cita(
+                cita_payload, pey_client, repo, hub, settings=settings
+            )
             msg = (
                 f"Cita para {cita.cliente} ({cita.fecha_hora}) y QR de adelanto generados."
                 if cobro is not None
@@ -127,12 +149,16 @@ async def orquestar_texto(body: CobroTextRequest, request: Request) -> Orchestra
             cita_fecha=parsed.fecha_hora,
             expiration=body.expiration,
         )
-        cobro = await execute_create_cobro(cobro_payload, pey_client, repo, hub)
+        cobro = await execute_create_cobro(
+            cobro_payload, pey_client, repo, hub, settings=settings
+        )
         return OrchestratorResult(
             intent="cobro",
             cobro=cobro,
             message=f"Cobro CoDi de ${cobro.amount:,.2f} generado.",
         )
+    except GuardrailViolation as exc:
+        _raise_guardrail(exc)
     except PeyAPIError as exc:
         raise HTTPException(
             status_code=exc.status_code if 400 <= exc.status_code < 600 else 502,
